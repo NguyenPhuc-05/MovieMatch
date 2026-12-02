@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Tim phim - MovieMatch{% endblock %}
+{% block content %}
+{% if not user %}
+<section class="hero">
+    <p class="eyebrow">IDENTITY SSO ({{ sso.client_id }})</p>
+    <h1>Dang nhap MovieMatch</h1>
+    <p>Su dung tai khoan Identity SSO dung chung voi DA1, DA2 va DA3 de tim kiem va nhan goi y phim.</p>
+    {% if auth_error %}
+    <div class="alert">{{ auth_error }}</div>
+    {% endif %}
+    <div class="auth-grid">
+        <form class="auth-card" method="post" action="/auth/login">
+            <h2>Dang nhap</h2>
+            <label>Email
+                <input type="email" name="email" placeholder="you@example.com" required>
+            </label>
+            <label>Mat khau
+                <input type="password" name="password" placeholder="••••••••" required>
+            </label>
+            <button type="submit">Dang nhap SSO</button>
+        </form>
+        <form class="auth-card" method="post" action="/auth/register">
+            <h2>Dang ky tai khoan moi</h2>
+            <label>Email
+                <input type="email" name="email" placeholder="you@example.com" required>
+            </label>
+            <label>Mat khau (toi thieu 8 ky tu)
+                <input type="password" name="password" minlength="8" placeholder="••••••••" required>
+            </label>
+            <button type="submit" class="btn-secondary">Dang ky &amp; Dang nhap</button>
+        </form>
+    </div>
+</section>
+{% else %}
+<section class="hero">
+    <p class="eyebrow">MOVIELENS RECOMMENDER</p>
+    <h1>Tim mot bo phim ban thich</h1>
+    <p>Chon mot phim de xem cac phim co mau danh gia tuong tu.</p>
+    <form class="search" method="get" action="/">
+        <input name="q" value="{{ query }}" placeholder="Vi du: Toy Story" required>
+        <button type="submit">Tim phim</button>
+    </form>
+</section>
+
+{% if query %}
+<section>
+    <h2>Ket qua cho &ldquo;{{ query }}&rdquo;</h2>
+    {% if movies %}
+    <div class="grid">
+        {% for movie in movies %}
+        <a class="card" href="/recommendations/{{ movie.movie_id }}">
+            <h3>{{ movie.title }}</h3>
+            <p>{{ movie.genres | replace('|', ' / ') }}</p>
+            <small>{{ "%.2f" | format(movie.average_rating) }}/5 / {{ movie.rating_count }} luot</small>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p>Khong tim thay phim phu hop.</p>
+    {% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

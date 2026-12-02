@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}MovieMatch{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/">MovieMatch</a>
+        <div class="header-actions">
+            {% if user %}
+            <span class="user-badge">{{ user.email or ("User #" ~ user.id) }}</span>
+            <form method="post" action="/auth/logout" class="logout-form">
+                <button type="submit" class="btn-ghost">Dang xuat</button>
+            </form>
+            {% endif %}
+            <a class="docs-link" href="/docs">API Docs</a>
+        </div>
+    </header>
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>
