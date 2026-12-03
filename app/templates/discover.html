@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import movie_card %}
+{% block title %}Khám phá · MovieMatch{% endblock %}
+{% block content %}
+<section class="page-hero compact">
+    <p class="eyebrow">KHÁM PHÁ THƯ VIỆN</p><h1>Tìm bộ phim tiếp theo</h1>
+    <form class="search-bar" method="get" action="/discover"><span>⌕</span><input name="q" value="{{ query }}" placeholder="Tên phim, ví dụ: The Matrix" autofocus><button type="submit">Tìm kiếm</button></form>
+    <div class="genre-chips"><a class="{{ 'active' if not genre else '' }}" href="/discover">Tất cả</a>{% for item in genres %}<a class="{{ 'active' if genre == item else '' }}" href="/discover?genre={{ item | urlencode }}">{{ item }}</a>{% endfor %}</div>
+</section>
+<section class="content-section">
+    <div class="section-heading"><div><p class="eyebrow">{{ 'KẾT QUẢ TÌM KIẾM' if query else 'XẾP HẠNG KHÁM PHÁ' }}</p><h2>{{ '“' ~ query ~ '”' if query else (genre or 'Phim nổi bật') }}</h2></div><span>{{ movies|length }} kết quả</span></div>
+    {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+    <div class="movie-grid">{% for movie in movies %}{{ movie_card(movie, watchlist, request.url.path ~ ('?q=' ~ query if query else ('?genre=' ~ genre if genre else '')), loop.index) }}{% else %}<div class="empty-state"><b>Không tìm thấy phim phù hợp</b><p>Thử một từ khóa ngắn hơn hoặc chọn thể loại khác.</p></div>{% endfor %}</div>
+</section>
+{% endblock %}

@@ -1,65 +1,58 @@
 {% extends "base.html" %}
-{% block title %}Tim phim - MovieMatch{% endblock %}
+{% from "_macros.html" import movie_card %}
+{% block title %}MovieMatch · Gu phim của riêng bạn{% endblock %}
 {% block content %}
 {% if not user %}
-<section class="hero">
-    <p class="eyebrow">IDENTITY SSO ({{ sso.client_id }})</p>
-    <h1>Dang nhap MovieMatch</h1>
-    <p>Su dung tai khoan Identity SSO dung chung voi DA1, DA2 va DA3 de tim kiem va nhan goi y phim.</p>
-    {% if auth_error %}
-    <div class="alert">{{ auth_error }}</div>
-    {% endif %}
-    <div class="auth-grid">
-        <form class="auth-card" method="post" action="/auth/login">
-            <h2>Dang nhap</h2>
-            <label>Email
-                <input type="email" name="email" placeholder="you@example.com" required>
-            </label>
-            <label>Mat khau
-                <input type="password" name="password" placeholder="••••••••" required>
-            </label>
-            <button type="submit">Dang nhap SSO</button>
-        </form>
-        <form class="auth-card" method="post" action="/auth/register">
-            <h2>Dang ky tai khoan moi</h2>
-            <label>Email
-                <input type="email" name="email" placeholder="you@example.com" required>
-            </label>
-            <label>Mat khau (toi thieu 8 ky tu)
-                <input type="password" name="password" minlength="8" placeholder="••••••••" required>
-            </label>
-            <button type="submit" class="btn-secondary">Dang ky &amp; Dang nhap</button>
-        </form>
+<section class="login-stage">
+    <div class="login-copy">
+        <p class="eyebrow">Identity SSO · ONE ACCOUNT · FOUR PROJECTS</p>
+        <h1>Mỗi tối xem gì?<br><em>Để MovieMatch hiểu gu bạn.</em></h1>
+        <p class="lead">Hệ gợi ý phim chạy trên MovieLens, kết hợp adjusted cosine và dấu ấn cá nhân từ chính đánh giá của bạn.</p>
+        <div class="feature-strip">
+            <span><b>9.742</b> phim</span><span><b>100K+</b> ratings</span><span><b>2</b> API độc lập</span>
+        </div>
+    </div>
+    <div class="auth-shell">
+        <div class="auth-heading"><span class="brand-mark large">M</span><div><h2>Bắt đầu hành trình</h2><p>Tài khoản dùng chung DA1–DA4</p></div></div>
+        {% if auth_error %}<div class="alert">{{ auth_error }}</div>{% endif %}
+        <div class="auth-tabs">
+            <input checked id="login-tab" name="auth-tab" type="radio"><label for="login-tab">Đăng nhập</label>
+            <input id="register-tab" name="auth-tab" type="radio"><label for="register-tab">Tạo tài khoản</label>
+            <form class="auth-form login-form" method="post" action="/auth/login">
+                <label>Email<input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+                <label>Mật khẩu<input type="password" name="password" placeholder="Tối thiểu 8 ký tự" autocomplete="current-password" required></label>
+                <button class="btn-primary" type="submit">Đăng nhập SSO <span>→</span></button>
+            </form>
+            <form class="auth-form register-form" method="post" action="/auth/register">
+                <label>Email<input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+                <label>Mật khẩu<input type="password" name="password" minlength="8" placeholder="Tối thiểu 8 ký tự" autocomplete="new-password" required></label>
+                <button class="btn-primary" type="submit">Đăng ký &amp; vào MovieMatch <span>→</span></button>
+            </form>
+        </div>
+        <p class="auth-note">Client <code>{{ sso.client_id }}</code> · Cookie HttpOnly · Xác minh tập trung</p>
     </div>
 </section>
 {% else %}
-<section class="hero">
-    <p class="eyebrow">MOVIELENS RECOMMENDER</p>
-    <h1>Tim mot bo phim ban thich</h1>
-    <p>Chon mot phim de xem cac phim co mau danh gia tuong tu.</p>
-    <form class="search" method="get" action="/">
-        <input name="q" value="{{ query }}" placeholder="Vi du: Toy Story" required>
-        <button type="submit">Tim phim</button>
-    </form>
-</section>
-
-{% if query %}
-<section>
-    <h2>Ket qua cho &ldquo;{{ query }}&rdquo;</h2>
-    {% if movies %}
-    <div class="grid">
-        {% for movie in movies %}
-        <a class="card" href="/recommendations/{{ movie.movie_id }}">
-            <h3>{{ movie.title }}</h3>
-            <p>{{ movie.genres | replace('|', ' / ') }}</p>
-            <small>{{ "%.2f" | format(movie.average_rating) }}/5 / {{ movie.rating_count }} luot</small>
-        </a>
-        {% endfor %}
+<section class="cinema-hero">
+    <div class="hero-content">
+        <p class="eyebrow">MOVIEMATCH ORIGINAL</p>
+        <h1>Gu phim không phải thể loại.<br><em>Đó là một dấu vân tay.</em></h1>
+        <p>Chào {{ profile.display_name or user.email or ('User #' ~ user.id) }}. Đánh giá vài bộ phim để mô hình tạo một hàng đề xuất chỉ dành cho bạn.</p>
+        <div class="hero-actions"><a class="btn-primary" href="/discover">▶ Khám phá phim</a><a class="btn-secondary" href="/for-you">✨ Dành cho bạn</a></div>
     </div>
-    {% else %}
-    <p>Khong tim thay phim phu hop.</p>
-    {% endif %}
+    <div class="hero-visual" aria-hidden="true"><span>YOUR<br>MOVIE<br>DNA</span><i></i></div>
 </section>
-{% endif %}
+<section class="content-section">
+    <div class="section-heading"><div><p class="eyebrow">ĐANG ĐƯỢC YÊU THÍCH</p><h2>Phổ biến trên MovieLens</h2></div><a href="/discover">Xem tất cả →</a></div>
+    {% if model_error %}<div class="notice">Model API đang thức dậy. Hãy tải lại sau ít giây.</div>{% endif %}
+    <div class="movie-row">
+        {% for movie in popular %}{{ movie_card(movie, [], '/', loop.index) }}{% endfor %}
+    </div>
+</section>
+<section class="feature-grid content-section">
+    <article><span>01</span><h3>Chọn phim bạn biết</h3><p>Tìm theo nhiều từ khóa, thể loại hoặc độ phổ biến.</p></article>
+    <article><span>02</span><h3>Chấm theo cảm nhận</h3><p>Mỗi rating trở thành một tín hiệu trong hồ sơ gu phim.</p></article>
+    <article><span>03</span><h3>Nhận hàng phim riêng</h3><p>Nhiều hạt giống được tổng hợp thành đề xuất cá nhân hóa.</p></article>
+</section>
 {% endif %}
 {% endblock %}

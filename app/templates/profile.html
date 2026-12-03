@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Hồ sơ · MovieMatch{% endblock %}
+{% block content %}
+<section class="page-hero profile-hero">
+    <div class="profile-avatar">{{ (profile.display_name or user.email or 'U')[0] | upper }}</div>
+    <div><p class="eyebrow">MOVIEMATCH PROFILE</p><h1>{{ profile.display_name or 'Hồ sơ của bạn' }}</h1><p>{{ user.email }} · Identity ID {{ user.id }}</p></div>
+    <div class="profile-score"><strong>{{ summary.rating_count + summary.watchlist_count }}</strong><span>tín hiệu sở thích</span></div>
+</section>
+<section class="profile-layout content-section">
+    <form class="panel profile-form" method="post" action="/profile">
+        <div class="panel-heading"><div><p class="eyebrow">CÀI ĐẶT CÁ NHÂN</p><h2>Thông tin &amp; thể loại yêu thích</h2></div><button class="btn-primary small" type="submit">Lưu hồ sơ</button></div>
+        <label>Tên hiển thị<input name="display_name" value="{{ profile.display_name or '' }}" maxlength="80" placeholder="Tên xuất hiện trong MovieMatch"></label>
+        <fieldset><legend>Thể loại tạo nên gu của bạn</legend><div class="genre-options">{% for item in genres %}<label><input type="checkbox" name="favorite_genres" value="{{ item }}" {{ 'checked' if item in favorite_genres else '' }}><span>{{ item }}</span></label>{% endfor %}</div></fieldset>
+    </form>
+    <aside class="profile-stats"><article><span>Đã chấm</span><b>{{ summary.rating_count }}</b></article><article><span>Muốn xem</span><b>{{ summary.watchlist_count }}</b></article><article><span>Điểm trung bình</span><b>{{ summary.average_rating or '—' }}</b></article></aside>
+</section>
+<section class="content-section split-lists">
+    <div class="panel"><div class="panel-heading"><div><p class="eyebrow">RATING HISTORY</p><h2>Đánh giá gần đây</h2></div></div><div class="compact-list">{% for row in ratings %}<a href="/recommendations/{{ row.movie_id }}"><span>{{ movie_map.get(row.movie_id, {}).get('title', 'Movie #' ~ row.movie_id) }}</span><b>{{ '★' * row.rating }}{{ '☆' * (5-row.rating) }}</b></a>{% else %}<p>Chưa có đánh giá. Hãy bắt đầu từ tab Khám phá.</p>{% endfor %}</div></div>
+    <div class="panel"><div class="panel-heading"><div><p class="eyebrow">MY LIST</p><h2>Danh sách muốn xem</h2></div></div><div class="compact-list">{% for movie_id in watchlist %}<a href="/recommendations/{{ movie_id }}"><span>{{ movie_map.get(movie_id, {}).get('title', 'Movie #' ~ movie_id) }}</span><b>→</b></a>{% else %}<p>Danh sách đang trống.</p>{% endfor %}</div></div>
+</section>
+<section class="danger-zone content-section"><div><b>Đặt lại dấu vân tay phim</b><p>Xóa toàn bộ rating, danh sách và lịch sử tương tác của bạn. Tài khoản SSO vẫn được giữ.</p></div><form method="post" action="/profile/clear"><button class="btn-danger" type="submit">Xóa dữ liệu cá nhân</button></form></section>
+{% endblock %}

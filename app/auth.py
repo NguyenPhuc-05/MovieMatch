@@ -12,7 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 security = HTTPBearer(auto_error=False)
 
 AUTH_COOKIE_NAME = "moviematch_token"
-IDENTITY_TIMEOUT_SECONDS = 30.0
+IDENTITY_TIMEOUT_SECONDS = float(os.getenv("IDENTITY_TIMEOUT_SECONDS", "75"))
 
 # Digests of known example secrets from previous projects.
 _PUBLIC_SECRET_DIGESTS = {

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Quản trị · MovieMatch{% endblock %}
+{% block content %}
+<section class="page-hero admin-hero"><div><p class="eyebrow">OWNER CONTROL ROOM</p><h1>Trung tâm vận hành</h1><p>Theo dõi hai service, catalog và mức độ tương tác mà không để lộ dữ liệu nhạy cảm.</p></div><div class="live-badge"><i></i> SYSTEM {{ 'LIVE' if health else 'DEGRADED' }}</div></section>
+{% if error %}<div class="notice content-section">{{ error }}</div>{% endif %}
+<section class="admin-grid content-section">
+    <article class="admin-card wide"><div class="panel-heading"><div><p class="eyebrow">SERVICE TOPOLOGY</p><h2>Trạng thái hệ thống</h2></div><a href="{{ model_api_url }}/health">JSON ↗</a></div><div class="service-map"><div><i class="status-dot up"></i><b>User Web</b><span>v{{ web_version }}</span></div><em>HTTPS + X-API-Key</em><div><i class="status-dot {{ 'up' if health else 'down' }}"></i><b>Model API</b><span>{{ health.model_version if health else 'unavailable' }}</span></div><em>SQLAlchemy</em><div><i class="status-dot {{ 'up' if health else 'down' }}"></i><b>PostgreSQL</b><span>{{ health.database if health else 'unknown' }}</span></div></div></article>
+    <article class="admin-card"><p class="eyebrow">CATALOG</p><b class="big-number">{{ catalog.movies if catalog else '—' }}</b><span>phim đã lập chỉ mục</span></article>
+    <article class="admin-card"><p class="eyebrow">SIMILARITY EDGES</p><b class="big-number">{{ catalog.similarities if catalog else '—' }}</b><span>quan hệ gợi ý</span></article>
+    <article class="admin-card"><p class="eyebrow">PROFILES</p><b class="big-number">{{ users.profiles }}</b><span>hồ sơ MovieMatch</span></article>
+    <article class="admin-card"><p class="eyebrow">USER SIGNALS</p><b class="big-number">{{ users.ratings + users.watchlist_items }}</b><span>ratings + watchlist</span></article>
+    <article class="admin-card wide"><div class="panel-heading"><div><p class="eyebrow">PRIVACY-SAFE ANALYTICS</p><h2>Dữ liệu tương tác</h2></div><span>không hiển thị email</span></div><div class="bar-stats"><label>Ratings <span>{{ users.ratings }}</span><i style="--value: {{ [users.ratings, 100] | min }}%"></i></label><label>Watchlist <span>{{ users.watchlist_items }}</span><i style="--value: {{ [users.watchlist_items, 100] | min }}%"></i></label><label>Activities <span>{{ users.activities }}</span><i style="--value: {{ [users.activities, 100] | min }}%"></i></label></div></article>
+</section>
+{% endblock %}

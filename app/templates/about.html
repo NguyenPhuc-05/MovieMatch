@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Giới thiệu · MovieMatch{% endblock %}
+{% block content %}
+<section class="page-hero about-hero"><p class="eyebrow">BEHIND THE RECOMMENDATION</p><h1>Một hệ gợi ý nhỏ gọn,<br><em>nhưng có kiến trúc thật.</em></h1><p>MovieMatch tách pipeline huấn luyện, API mô hình, web người dùng, Identity SSO và PostgreSQL thành các mô-đun có thể kiểm thử và triển khai độc lập.</p></section>
+<section class="architecture content-section">
+    <div class="section-heading"><div><p class="eyebrow">SYSTEM MAP</p><h2>Kiến trúc DA4</h2></div><span>Render · Singapore</span></div>
+    <div class="architecture-flow"><article><span>01</span><b>MovieLens CSV</b><p>100K ratings · 9.7K phim</p></article><i>→</i><article><span>02</span><b>Offline Pipeline</b><p>Sparse matrix · adjusted cosine</p></article><i>→</i><article class="accent"><span>03</span><b>PostgreSQL</b><p>Catalog · similarities · user data</p></article><i>→</i><article><span>04</span><b>Model API</b><p>FastAPI · X-API-Key</p></article><i>→</i><article><span>05</span><b>User Web</b><p>SSO · profile · admin</p></article></div>
+</section>
+<section class="content-section metrics-showcase">
+    <article><p class="eyebrow">PRECISION@10</p><b>{{ metadata.offline_metrics.precision_at_10 if metadata else '0.1334' }}</b><span>vượt baseline popularity</span></article><article><p class="eyebrow">HIT RATE@10</p><b>{{ metadata.offline_metrics.hit_rate_at_10 if metadata else '0.6126' }}</b><span>604 người dùng đánh giá</span></article><article><p class="eyebrow">RUNTIME</p><b>~100 MB</b><span>không cài pandas/scipy trên web</span></article>
+    </section>
+<section class="content-section story-grid"><article><p class="eyebrow">01 · THUẬT TOÁN</p><h2>Adjusted cosine</h2><p>Rating được trừ trung bình từng người dùng trước khi tính cosine, giảm thiên lệch của người chấm dễ hoặc khắt khe.</p></article><article><p class="eyebrow">02 · ĐỘ TIN CẬY</p><h2>Significance weighting</h2><p>Cặp phim có ít người đánh giá chung bị giảm trọng số, tránh similarity cao giả tạo trên dữ liệu thưa.</p></article><article><p class="eyebrow">03 · CÁ NHÂN HÓA</p><h2>Multi-seed taste mix</h2><p>Các phim được thích hoặc lưu trở thành hạt giống có trọng số; điểm similarity được hợp nhất và xếp hạng lại.</p></article><article><p class="eyebrow">04 · BẢO MẬT</p><h2>Identity SSO dùng chung</h2><p>Token dành riêng cho <code>{{ sso.client_id }}</code>, xác minh tập trung và lưu trong cookie HttpOnly.</p></article></section>
+<section class="content-section api-links"><div><p class="eyebrow">TRY THE APIS</p><h2>Hai link, hai trách nhiệm</h2></div><a href="/docs">Web API Docs <span>↗</span></a><a href="{{ model_api_url }}/docs">Model API Docs <span>↗</span></a></section>
+{% endblock %}

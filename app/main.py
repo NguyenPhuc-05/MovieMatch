@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
@@ -16,21 +19,46 @@ from app.auth import (
     login_with_identity,
     register_with_identity,
 )
-from app.database import get_db
-from app.queries import GET_MOVIE, GET_SIMILAR_MOVIES, search_movies
-
-_AUTH_ERROR_MESSAGES = {
-    "login_required": "Vui long dang nhap bang Identity SSO.",
-}
-
-BASE_DIR = Path(__file__).resolve().parent
-
-app = FastAPI(
-    title="MovieMatch",
-    description="He thong goi y phim MovieLens theo item-item collaborative filtering.",
-    version="1.0.0",
+from app.database import ensure_runtime_schema, get_db
+from app.model_client import ModelServiceError, MovieModelClient, close_model_client, get_model_client
+from app.models import UserRating
+from app.user_store import (
+    admin_summary,
+    clear_user_data,
+    ensure_profile,
+    get_ratings,
+    save_rating,
+    toggle_watchlist,
+    update_profile,
+    user_summary,
+    watchlist_ids,
 )
 
+BASE_DIR = Path(__file__).resolve().parent
+GENRES = [
+    "Action", "Adventure", "Animation", "Children", "Comedy", "Crime",
+    "Documentary", "Drama", "Fantasy", "Horror", "Mystery", "Romance",
+    "Sci-Fi", "Thriller",
+]
+_AUTH_ERROR_MESSAGES = {
+    "login_required": "Vui lòng đăng nhập bằng Identity SSO để tiếp tục.",
+}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if os.getenv("AUTO_CREATE_RUNTIME_SCHEMA", "false").lower() in {"1", "true", "yes"}:
+        ensure_runtime_schema()
+    yield
+    await close_model_client()
+
+
+app = FastAPI(
+    title="MovieMatch Web",
+    description="Trải nghiệm khám phá và cá nhân hóa phim dùng Identity SSO.",
+    version="2.0.0",
+    lifespan=lifespan,
+)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
@@ -39,32 +67,57 @@ def _is_secure_cookie() -> bool:
     return os.getenv("APP_ENV", "development").lower() == "production"
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def home(
+def _safe_next(value: str | None) -> str:
+    return value if value and value.startswith("/") and not value.startswith("//") else "/"
+
+
+def _base_context(
     request: Request,
-    q: str = Query(default="", max_length=100),
+    user: dict | None,
+    model: MovieModelClient,
+    active_tab: str,
+    **extra,
+) -> dict:
+    return {
+        "request": request,
+        "user": user,
+        "active_tab": active_tab,
+        "model_status": model.status_snapshot(),
+        "model_api_url": model.url,
+        **extra,
+    }
+
+
+def _require_owner(user: dict) -> None:
+    if not user.get("is_owner"):
+        raise HTTPException(status_code=403, detail="Yêu cầu quyền quản trị viên")
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def home(
+    request: Request,
     auth_error: str | None = Query(default=None),
     user: dict | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
-    movies = []
-    clean_query = q.strip()
-    if user and clean_query:
-        movies = search_movies(db, clean_query, limit=20)
-
-    resolved_auth_error = _AUTH_ERROR_MESSAGES.get(auth_error) if auth_error else None
-
+    popular: list[dict] = []
+    model_error = None
+    profile = None
+    if user:
+        profile = ensure_profile(db, user)
+        try:
+            popular = await model.popular(limit=12)
+        except ModelServiceError as exc:
+            model_error = str(exc)
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={
-            "query": clean_query,
-            "movies": movies,
-            "user": user,
-            "auth_error": resolved_auth_error,
-            "auth_mode": "login",
-            "sso": get_sso_config(),
-        },
+        context=_base_context(
+            request, user, model, "home", sso=get_sso_config(),
+            auth_error=_AUTH_ERROR_MESSAGES.get(auth_error), profile=profile,
+            popular=popular, model_error=model_error,
+        ),
     )
 
 
@@ -73,6 +126,7 @@ async def auth_login(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
+    model: MovieModelClient = Depends(get_model_client),
 ):
     try:
         token_data = await login_with_identity(email, password)
@@ -80,25 +134,17 @@ async def auth_login(
         return templates.TemplateResponse(
             request=request,
             name="index.html",
-            context={
-                "query": "",
-                "movies": [],
-                "user": None,
-                "auth_error": exc.detail,
-                "auth_mode": "login",
-                "sso": get_sso_config(),
-            },
+            context=_base_context(
+                request, None, model, "home", sso=get_sso_config(),
+                auth_error=exc.detail, profile=None, popular=[], model_error=None,
+            ),
             status_code=exc.status_code,
         )
-
     response = RedirectResponse(url="/", status_code=303)
     response.set_cookie(
-        key=AUTH_COOKIE_NAME,
-        value=token_data["access_token"],
-        max_age=int(token_data.get("expires_in", 3600)),
-        httponly=True,
-        samesite="lax",
-        secure=_is_secure_cookie(),
+        key=AUTH_COOKIE_NAME, value=token_data["access_token"],
+        max_age=int(token_data.get("expires_in", 3600)), httponly=True,
+        samesite="lax", secure=_is_secure_cookie(),
     )
     return response
 
@@ -108,6 +154,7 @@ async def auth_register(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
+    model: MovieModelClient = Depends(get_model_client),
 ):
     try:
         await register_with_identity(email, password)
@@ -116,25 +163,17 @@ async def auth_register(
         return templates.TemplateResponse(
             request=request,
             name="index.html",
-            context={
-                "query": "",
-                "movies": [],
-                "user": None,
-                "auth_error": exc.detail,
-                "auth_mode": "register",
-                "sso": get_sso_config(),
-            },
+            context=_base_context(
+                request, None, model, "home", sso=get_sso_config(),
+                auth_error=exc.detail, profile=None, popular=[], model_error=None,
+            ),
             status_code=exc.status_code,
         )
-
     response = RedirectResponse(url="/", status_code=303)
     response.set_cookie(
-        key=AUTH_COOKIE_NAME,
-        value=token_data["access_token"],
-        max_age=int(token_data.get("expires_in", 3600)),
-        httponly=True,
-        samesite="lax",
-        secure=_is_secure_cookie(),
+        key=AUTH_COOKIE_NAME, value=token_data["access_token"],
+        max_age=int(token_data.get("expires_in", 3600)), httponly=True,
+        samesite="lax", secure=_is_secure_cookie(),
     )
     return response
 
@@ -146,87 +185,269 @@ def auth_logout():
     return response
 
 
-@app.get(
-    "/recommendations/{movie_id}",
-    response_class=HTMLResponse,
-    include_in_schema=False,
-)
-def recommendation_page(
+@app.get("/discover", response_class=HTMLResponse, include_in_schema=False)
+async def discover(
+    request: Request,
+    q: str = Query(default="", max_length=100),
+    genre: str = Query(default="", max_length=40),
+    user: dict | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    if user is None:
+        return RedirectResponse(url="/?auth_error=login_required", status_code=303)
+    ensure_profile(db, user)
+    items: list[dict] = []
+    error = None
+    try:
+        items = await model.search(q, 30) if q.strip() else await model.popular(30, genre or None)
+    except ModelServiceError as exc:
+        error = str(exc)
+    return templates.TemplateResponse(
+        request=request,
+        name="discover.html",
+        context=_base_context(
+            request, user, model, "discover", query=q.strip(), genre=genre,
+            genres=GENRES, movies=items,
+            watchlist=set(watchlist_ids(db, user["id"])), error=error,
+        ),
+    )
+
+
+@app.get("/recommendations/{movie_id}", response_class=HTMLResponse, include_in_schema=False)
+async def recommendation_page(
     request: Request,
     movie_id: int,
     user: dict | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
     if user is None:
-        return RedirectResponse(
-            url="/?auth_error=login_required",
-            status_code=303,
-        )
-
-    movie = db.execute(GET_MOVIE, {"movie_id": movie_id}).mappings().first()
-    if movie is None:
-        raise HTTPException(status_code=404, detail="Khong tim thay phim.")
-
-    recommendations = db.execute(
-        GET_SIMILAR_MOVIES,
-        {"movie_id": movie_id, "limit": 20},
-    ).mappings().all()
-
+        return RedirectResponse(url="/?auth_error=login_required", status_code=303)
+    try:
+        payload = await model.similar(movie_id, 20)
+    except ModelServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    rating = db.get(UserRating, (str(user["id"]), movie_id))
     return templates.TemplateResponse(
         request=request,
         name="recommendations.html",
-        context={"movie": movie, "recommendations": recommendations, "user": user},
+        context=_base_context(
+            request, user, model, "discover", movie=payload["movie"],
+            recommendations=payload.get("items", []),
+            watchlist=set(watchlist_ids(db, user["id"])),
+            selected_rating=rating.rating if rating else None,
+        ),
+    )
+
+
+@app.get("/for-you", response_class=HTMLResponse, include_in_schema=False)
+async def for_you(
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    if user is None:
+        return RedirectResponse(url="/?auth_error=login_required", status_code=303)
+    ratings = get_ratings(db, user["id"])
+    watch_ids = watchlist_ids(db, user["id"])
+    seeds = [
+        {"movie_id": row.movie_id, "weight": max(0.25, (row.rating - 2) / 2)}
+        for row in ratings if row.rating >= 3
+    ]
+    rated_ids = {row.movie_id for row in ratings}
+    for movie_id in watch_ids:
+        if movie_id not in rated_ids:
+            seeds.append({"movie_id": movie_id, "weight": 0.75})
+    items: list[dict] = []
+    error = None
+    if seeds:
+        try:
+            items = await model.personalized(seeds[:20], 30)
+        except ModelServiceError as exc:
+            error = str(exc)
+    return templates.TemplateResponse(
+        request=request,
+        name="for_you.html",
+        context=_base_context(
+            request, user, model, "for_you", movies=items, seed_count=len(seeds),
+            rating_count=len(ratings), watchlist_count=len(watch_ids),
+            watchlist=set(watch_ids), error=error,
+        ),
+    )
+
+
+@app.get("/profile", response_class=HTMLResponse, include_in_schema=False)
+async def profile_page(
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    if user is None:
+        return RedirectResponse(url="/?auth_error=login_required", status_code=303)
+    profile = ensure_profile(db, user)
+    ratings = get_ratings(db, user["id"])
+    watch_ids = watchlist_ids(db, user["id"])
+    movie_ids = list(dict.fromkeys([row.movie_id for row in ratings] + watch_ids))[:50]
+    movie_map: dict[int, dict] = {}
+    try:
+        movie_map = {movie["movie_id"]: movie for movie in await model.movies(movie_ids)}
+    except ModelServiceError:
+        pass
+    return templates.TemplateResponse(
+        request=request,
+        name="profile.html",
+        context=_base_context(
+            request, user, model, "profile", profile=profile,
+            favorite_genres=set(profile.favorite_genres.split("|")) if profile.favorite_genres else set(),
+            genres=GENRES, summary=user_summary(db, user["id"]), ratings=ratings,
+            watchlist=watch_ids, movie_map=movie_map,
+        ),
+    )
+
+
+@app.post("/profile", include_in_schema=False)
+def profile_update(
+    display_name: str = Form(default="", max_length=80),
+    favorite_genres: list[str] = Form(default=[]),
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    update_profile(db, user, display_name, favorite_genres)
+    return RedirectResponse(url="/profile?saved=1", status_code=303)
+
+
+@app.post("/ratings/{movie_id}", include_in_schema=False)
+def rate_movie(
+    movie_id: int,
+    rating: int = Form(..., ge=1, le=5),
+    next_url: str = Form(default="/for-you"),
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    save_rating(db, user["id"], movie_id, rating)
+    return RedirectResponse(url=_safe_next(next_url), status_code=303)
+
+
+@app.post("/watchlist/{movie_id}", include_in_schema=False)
+def watchlist_toggle(
+    movie_id: int,
+    next_url: str = Form(default="/discover"),
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    toggle_watchlist(db, user["id"], movie_id)
+    return RedirectResponse(url=_safe_next(next_url), status_code=303)
+
+
+@app.post("/profile/clear", include_in_schema=False)
+def profile_clear(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    clear_user_data(db, user["id"])
+    return RedirectResponse(url="/profile?cleared=1", status_code=303)
+
+
+@app.get("/about", response_class=HTMLResponse, include_in_schema=False)
+async def about(
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    metadata = None
+    try:
+        metadata = await model.metadata()
+    except ModelServiceError:
+        pass
+    return templates.TemplateResponse(
+        request=request,
+        name="about.html",
+        context=_base_context(
+            request, user, model, "about", metadata=metadata, sso=get_sso_config()
+        ),
+    )
+
+
+@app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+async def admin(
+    request: Request,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    _require_owner(user)
+    catalog = None
+    health_data = None
+    error = None
+    try:
+        catalog = await model.stats()
+        health_data = await model.health()
+    except ModelServiceError as exc:
+        error = str(exc)
+    return templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context=_base_context(
+            request, user, model, "admin", users=admin_summary(db), catalog=catalog,
+            health=health_data, error=error, web_version=app.version,
+        ),
     )
 
 
 @app.get("/api/config", tags=["Auth"])
-def public_config():
+def public_config(model: MovieModelClient = Depends(get_model_client)):
     config = get_sso_config()
     return {
-        "app_name": "MovieMatch",
-        "idp_api_url": config["idp_api_url"],
-        "client_id": config["client_id"],
+        "app_name": "MovieMatch", "surface": "web", "idp_api_url": config["idp_api_url"],
+        "client_id": config["client_id"], "model_api_url": model.url,
     }
 
 
 @app.get("/api/profile", tags=["Auth"])
-def profile(user: dict = Depends(get_current_user)):
-    return user
+def profile_api(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    profile = ensure_profile(db, user)
+    return {
+        **user, "display_name": profile.display_name,
+        "favorite_genres": profile.favorite_genres.split("|") if profile.favorite_genres else [],
+        **user_summary(db, user["id"]),
+    }
 
 
-@app.get("/api/movies", tags=["Movies"])
-def search_movies_api(
+@app.get("/api/movies", tags=["Catalog"])
+async def search_movies_api(
     q: str = Query(min_length=1, max_length=100),
     limit: int = Query(default=10, ge=1, le=50),
     _user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
-    rows = search_movies(db, q, limit=limit)
-    return [dict(row) for row in rows]
+    try:
+        return await model.search(q, limit)
+    except ModelServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @app.get("/api/movies/{movie_id}/similar", tags=["Recommendations"])
-def similar_movies_api(
+async def similar_movies_api(
     movie_id: int,
-    limit: int = Query(default=20, ge=1, le=20),
+    limit: int = Query(default=20, ge=1, le=50),
     _user: dict = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
-    movie = db.execute(GET_MOVIE, {"movie_id": movie_id}).mappings().first()
-    if movie is None:
-        raise HTTPException(status_code=404, detail="Khong tim thay phim.")
-
-    rows = db.execute(
-        GET_SIMILAR_MOVIES,
-        {"movie_id": movie_id, "limit": limit},
-    ).mappings().all()
+    try:
+        payload = await model.similar(movie_id, limit)
+    except ModelServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     return {
-        "movie": dict(movie),
-        "recommendations": [dict(row) for row in rows],
+        "movie": payload.get("movie"),
+        "recommendations": payload.get("items", []),
+        "model_api_url": model.url,
     }
 
 
 @app.get("/health", include_in_schema=False)
-def health(db: Session = Depends(get_db)):
+def health(db: Session = Depends(get_db), model: MovieModelClient = Depends(get_model_client)):
     db.execute(text("SELECT 1"))
-    return {"status": "ok", "database": "connected"}
+    return {
+        "status": "ok", "database": "connected",
+        "model_api": model.status_snapshot(), "version": app.version,
+    }
