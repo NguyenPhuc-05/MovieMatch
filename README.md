@@ -111,8 +111,12 @@ Bộ test bao phủ SSO/JWT, cookie, health/docs, tìm kiếm, batch, tương t�
 
 Không tạo Postgres Free thứ hai. DA4 dùng **cùng instance `skypulse-postgres` nhưng logical database riêng `moviematch`**; dữ liệu DA3 và DA4 tách bằng database name. Đây là phương án tiết kiệm slot và vẫn cô lập dữ liệu ở mức database.
 
-`render.yaml` khai báo hai Free Web Services trong project `da4-moviematch`, dùng nhánh `da4-v2` cho lần triển khai đầu. Blueprint tham chiếu kết nối nội bộ của `skypulse-postgres`, hostname công khai của Model API và env group sinh `MODEL_API_KEY`. Ứng dụng chọn riêng logical database `moviematch` từ thông tin kết nối. Database phải có dữ liệu MovieLens trước khi Model API vượt qua health check. Trên `identity-service-v2`, kiểm tra `CLIENT_IDS` gồm `project-four-api` cùng các client DA1–DA3.
+`render.yaml` khai báo hai Free Web Services trong môi trường `Production` của project `da4-moviematch`, lấy mã từ nhánh `da4-v2`. Blueprint tham chiếu kết nối nội bộ của `skypulse-postgres` và env group sinh `MODEL_API_KEY`. Web kết nối Model API bằng `MODEL_API_URL`. Ứng dụng chọn riêng logical database `moviematch` từ thông tin kết nối. Database phải có dữ liệu MovieLens trước khi Model API vượt qua health check. Trên `identity-service-v2`, kiểm tra `CLIENT_IDS` gồm `project-four-api` cùng các client DA1–DA3.
 
-Web hiện có: <https://moviematch-api-r0so.onrender.com>. URL Model API sẽ được ghi lại sau lần Blueprint sync đầu tiên. Xem chi tiết vận hành tại [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- [Web MovieMatch](https://moviematch-api-r0so.onrender.com)
+- [Swagger của Model API](https://moviematch-model-api.onrender.com/docs)
+- [Project DA4 trên Render](https://dashboard.render.com/project/prj-dc84o5k9v7es73840v20)
+
+Xem chi tiết vận hành tại [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 > Render Free Web Service có thể ngủ khi không hoạt động; trước buổi demo nên mở `/health` của Identity, Model API và Web. PostgreSQL Free hiện có ngày hết hạn nên cần xuất backup và chuẩn bị nạp lại CSV/runtime schema khi thay database.

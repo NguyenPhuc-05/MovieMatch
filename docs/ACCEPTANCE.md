@@ -25,7 +25,7 @@
 - [ ] Chấm điểm + thêm watchlist, refresh và đăng nhập lại vẫn còn dữ liệu.
 - [ ] `/for-you` sinh danh sách sau ít nhất hai phim hạt giống.
 - [ ] Tài khoản owner mở được `/admin`; user thường bị từ chối.
-- [ ] Mở `/health` ba service trước giờ trình bày để đánh thức Free instances.
+- [ ] Mở `/health` của ba service trước buổi demo. Web cần trả `ready` ở `/ready` để xác nhận gọi được catalog có xác thực.
 
 ## Tiêu chí lỗi chấp nhận
 

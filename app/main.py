@@ -451,3 +451,14 @@ def health(db: Session = Depends(get_db), model: MovieModelClient = Depends(get_
         "status": "ok", "database": "connected",
         "model_api": model.status_snapshot(), "version": app.version,
     }
+
+
+@app.get("/ready", include_in_schema=False)
+async def ready(model: MovieModelClient = Depends(get_model_client)):
+    try:
+        catalog_ready = bool(await model.popular(limit=1))
+    except ModelServiceError:
+        catalog_ready = False
+    if not catalog_ready:
+        raise HTTPException(status_code=503, detail="Chưa kết nối được catalog mô hình")
+    return {"status": "ready", "model_api": "connected"}

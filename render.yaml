@@ -59,11 +59,8 @@ projects:
                 fromDatabase:
                   name: skypulse-postgres
                   property: connectionString
-              - key: MODEL_API_HOST
-                fromService:
-                  type: web
-                  name: moviematch-model-api
-                  envVarKey: RENDER_EXTERNAL_HOSTNAME
+              - key: MODEL_API_URL
+                value: https://moviematch-model-api.onrender.com
               - key: MODEL_API_TIMEOUT_SECONDS
                 value: "25"
               - key: MODEL_API_RETRIES

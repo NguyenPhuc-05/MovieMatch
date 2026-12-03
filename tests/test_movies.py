@@ -134,6 +134,12 @@ def db_client(monkeypatch):
         engine.dispose()
 
 
+def test_ready_checks_catalog_through_model_api(db_client):
+    response = db_client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["model_api"] == "connected"
+
+
 def test_multi_keyword_search_matches_inverted_title(db_client):
     token = _make_token()
     api_res = db_client.get(

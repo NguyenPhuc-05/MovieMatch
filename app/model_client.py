@@ -23,9 +23,7 @@ class MovieModelClient:
         retries: int | None = None,
         transport=None,
     ):
-        model_host = os.getenv("MODEL_API_HOST")
-        render_url = f"https://{model_host}" if model_host else None
-        url = (url or os.getenv("MODEL_API_URL") or render_url or "http://127.0.0.1:8001").rstrip("/")
+        url = (url or os.getenv("MODEL_API_URL") or "http://127.0.0.1:8001").rstrip("/")
         key = key if key is not None else os.getenv("MODEL_API_KEY", "")
         headers = {"X-API-Key": key} if key else {}
         self.http = httpx.AsyncClient(
