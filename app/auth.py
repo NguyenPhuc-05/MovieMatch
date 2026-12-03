@@ -12,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 security = HTTPBearer(auto_error=False)
 
 AUTH_COOKIE_NAME = "moviematch_token"
+IDENTITY_TIMEOUT_SECONDS = 30.0
 
 # Digests of known example secrets from previous projects.
 _PUBLIC_SECRET_DIGESTS = {
@@ -71,6 +72,24 @@ def _unauthorized(detail: str) -> HTTPException:
     )
 
 
+def _parse_identity_json(response: httpx.Response) -> dict:
+    if not response.content:
+        return {}
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity SSO returned an invalid response.",
+        ) from exc
+    if not isinstance(data, dict):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity SSO returned an invalid response.",
+        )
+    return data
+
+
 async def _verify_with_identity(token: str, config: dict) -> dict:
     cache_key = hashlib.sha256(token.encode("utf-8")).hexdigest()
     cached = _REMOTE_USER_CACHE.get(cache_key)
@@ -79,7 +98,9 @@ async def _verify_with_identity(token: str, config: dict) -> dict:
         return cached[1]
 
     try:
-        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=IDENTITY_TIMEOUT_SECONDS, follow_redirects=True
+        ) as client:
             response = await client.get(
                 f"{config['idp_api_url']}/me",
                 headers={"Authorization": f"Bearer {token}"},
@@ -100,18 +121,17 @@ async def _verify_with_identity(token: str, config: dict) -> dict:
     if not response.is_success:
         raise _unauthorized("Identity SSO tu choi token.")
 
-    try:
-        user = response.json()
-        normalized = {
-            "id": str(user["id"]),
-            "email": user.get("email"),
-            "is_owner": bool(user.get("is_owner", False)),
-        }
-    except (KeyError, TypeError, ValueError) as exc:
+    user = _parse_identity_json(response)
+    if "id" not in user:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Identity SSO returned an invalid response.",
-        ) from exc
+        )
+    normalized = {
+        "id": str(user["id"]),
+        "email": user.get("email"),
+        "is_owner": bool(user.get("is_owner", False)),
+    }
 
     ttl = config["cache_seconds"]
     if ttl:
@@ -204,7 +224,9 @@ async def get_optional_user(
 async def login_with_identity(email: str, password: str) -> dict:
     config = get_sso_config()
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=IDENTITY_TIMEOUT_SECONDS, follow_redirects=True
+        ) as client:
             response = await client.post(
                 f"{config['idp_api_url']}/login",
                 json={
@@ -219,11 +241,21 @@ async def login_with_identity(email: str, password: str) -> dict:
             detail="Khong the ket noi toi Identity SSO.",
         ) from exc
 
-    data = response.json() if response.content else {}
+    data = _parse_identity_json(response)
+    if response.status_code >= 500:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity SSO is temporarily unavailable.",
+        )
     if not response.is_success:
         raise HTTPException(
             status_code=response.status_code,
             detail=data.get("detail", "Dang nhap that bai."),
+        )
+    if "access_token" not in data:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity SSO returned an invalid response.",
         )
     return data
 
@@ -231,7 +263,9 @@ async def login_with_identity(email: str, password: str) -> dict:
 async def register_with_identity(email: str, password: str) -> dict:
     config = get_sso_config()
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=IDENTITY_TIMEOUT_SECONDS, follow_redirects=True
+        ) as client:
             response = await client.post(
                 f"{config['idp_api_url']}/register",
                 json={"email": email.strip(), "password": password},
@@ -242,7 +276,12 @@ async def register_with_identity(email: str, password: str) -> dict:
             detail="Khong the ket noi toi Identity SSO.",
         ) from exc
 
-    data = response.json() if response.content else {}
+    data = _parse_identity_json(response)
+    if response.status_code >= 500:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity SSO is temporarily unavailable.",
+        )
     if not response.is_success:
         detail = data.get("detail", "Dang ky that bai.")
         if isinstance(detail, list):

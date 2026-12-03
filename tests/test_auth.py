@@ -1,15 +1,21 @@
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import jwt
 from fastapi.testclient import TestClient
 
+from app import auth
 from app.main import app
 
 client = TestClient(app)
 TEST_SECRET = "local-test-secret-for-moviematch-sso-32chars"
 
 
-def _make_token(audience: str = "project-four-api", expired: bool = False) -> str:
+def _make_token(
+    audience: str = "project-four-api",
+    expired: bool = False,
+    secret: str = TEST_SECRET,
+) -> str:
     now = datetime.now(timezone.utc)
     exp = now - timedelta(minutes=5) if expired else now + timedelta(minutes=30)
     return jwt.encode(
@@ -21,7 +27,7 @@ def _make_token(audience: str = "project-four-api", expired: bool = False) -> st
             "exp": exp,
             "is_owner": False,
         },
-        TEST_SECRET,
+        secret,
         algorithm="HS256",
     )
 
@@ -70,3 +76,108 @@ def test_profile_rejects_expired_token(monkeypatch):
     token = _make_token(expired=True)
     response = client.get("/api/profile", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
+
+
+def test_profile_rejects_invalid_signature(monkeypatch):
+    monkeypatch.setenv("VERIFY_TOKENS_WITH_IDENTITY", "false")
+    monkeypatch.setenv("JWT_SECRET", TEST_SECRET)
+    monkeypatch.setenv("CLIENT_ID", "project-four-api")
+
+    token = _make_token(secret="wrong-secret-key-for-moviematch-sso-32ch")
+    response = client.get("/api/profile", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+def test_verify_with_identity_me_success(monkeypatch):
+    auth._REMOTE_USER_CACHE.clear()
+    monkeypatch.setenv("VERIFY_TOKENS_WITH_IDENTITY", "true")
+    monkeypatch.setenv("CLIENT_ID", "project-four-api")
+    monkeypatch.setenv("IDENTITY_VERIFICATION_CACHE_SECONDS", "0")
+
+    async def mock_get(self, url, **kwargs):
+        return httpx.Response(
+            200,
+            json={"id": 42, "email": "sso@example.com", "is_owner": True},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", mock_get)
+
+    token = _make_token()
+    response = client.get("/api/profile", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json()["email"] == "sso@example.com"
+    assert response.json()["is_owner"] is True
+
+
+def test_verify_with_identity_me_non_json_returns_503(monkeypatch):
+    auth._REMOTE_USER_CACHE.clear()
+    monkeypatch.setenv("VERIFY_TOKENS_WITH_IDENTITY", "true")
+    monkeypatch.setenv("CLIENT_ID", "project-four-api")
+    monkeypatch.setenv("IDENTITY_VERIFICATION_CACHE_SECONDS", "0")
+
+    async def mock_get(self, url, **kwargs):
+        return httpx.Response(
+            200,
+            text="<html>Service waking up</html>",
+            headers={"content-type": "text/html"},
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", mock_get)
+
+    token = _make_token()
+    response = client.get("/api/profile", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 503
+
+
+def test_verify_with_identity_me_timeout_returns_503(monkeypatch):
+    auth._REMOTE_USER_CACHE.clear()
+    monkeypatch.setenv("VERIFY_TOKENS_WITH_IDENTITY", "true")
+    monkeypatch.setenv("CLIENT_ID", "project-four-api")
+
+    async def mock_get(self, url, **kwargs):
+        raise httpx.ReadTimeout("Timed out", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", mock_get)
+
+    token = _make_token()
+    response = client.get("/api/profile", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 503
+
+
+def test_login_non_json_and_timeout_return_503(monkeypatch):
+    async def mock_post_html(self, url, **kwargs):
+        return httpx.Response(
+            502,
+            text="<html>Bad Gateway</html>",
+            headers={"content-type": "text/html"},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_post_html)
+    res_html = client.post(
+        "/auth/login",
+        data={"email": "a@example.com", "password": "password123"},
+    )
+    assert res_html.status_code == 503
+
+    async def mock_post_timeout(self, url, **kwargs):
+        raise httpx.ReadTimeout("Timed out", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_post_timeout)
+    res_timeout = client.post(
+        "/auth/login",
+        data={"email": "a@example.com", "password": "password123"},
+    )
+    assert res_timeout.status_code == 503
+
+
+def test_home_ignores_arbitrary_auth_error():
+    res_custom = client.get("/?auth_error=Injected+Message")
+    assert res_custom.status_code == 200
+    assert "Injected Message" not in res_custom.text
+
+    res_known = client.get("/?auth_error=login_required")
+    assert res_known.status_code == 200
+    assert "Vui long dang nhap bang Identity SSO." in res_known.text

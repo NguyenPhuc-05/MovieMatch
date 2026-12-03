@@ -17,7 +17,11 @@ from app.auth import (
     register_with_identity,
 )
 from app.database import get_db
-from app.queries import GET_MOVIE, GET_SIMILAR_MOVIES, SEARCH_MOVIES
+from app.queries import GET_MOVIE, GET_SIMILAR_MOVIES, search_movies
+
+_AUTH_ERROR_MESSAGES = {
+    "login_required": "Vui long dang nhap bang Identity SSO.",
+}
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -46,10 +50,9 @@ def home(
     movies = []
     clean_query = q.strip()
     if user and clean_query:
-        movies = db.execute(
-            SEARCH_MOVIES,
-            {"pattern": f"%{clean_query}%", "limit": 20},
-        ).mappings().all()
+        movies = search_movies(db, clean_query, limit=20)
+
+    resolved_auth_error = _AUTH_ERROR_MESSAGES.get(auth_error) if auth_error else None
 
     return templates.TemplateResponse(
         request=request,
@@ -58,7 +61,7 @@ def home(
             "query": clean_query,
             "movies": movies,
             "user": user,
-            "auth_error": auth_error,
+            "auth_error": resolved_auth_error,
             "auth_mode": "login",
             "sso": get_sso_config(),
         },
@@ -156,7 +159,7 @@ def recommendation_page(
 ):
     if user is None:
         return RedirectResponse(
-            url="/?auth_error=Vui+long+dang+nhap+bang+Identity+SSO.",
+            url="/?auth_error=login_required",
             status_code=303,
         )
 
@@ -198,10 +201,7 @@ def search_movies_api(
     _user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = db.execute(
-        SEARCH_MOVIES,
-        {"pattern": f"%{q.strip()}%", "limit": limit},
-    ).mappings().all()
+    rows = search_movies(db, q, limit=limit)
     return [dict(row) for row in rows]
 
 

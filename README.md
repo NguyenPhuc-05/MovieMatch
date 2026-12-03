@@ -52,11 +52,13 @@ moviematch/
 ├── scripts/
 │   ├── schema.sql                  DDL tạo bảng, ràng buộc CHECK và index PostgreSQL
 │   ├── build_recommendations.py    Pipeline offline: lọc, tính Adjusted Cosine & xuất CSV
+│   ├── evaluate_model.py           Đánh giá offline Precision@10 & kiểm tra định tính
 │   └── load_to_postgres.py         Nạp CSV vào PostgreSQL bằng lệnh COPY
 ├── data/                           Chứa dữ liệu raw/ready CSV (được .gitignore loại trừ)
 ├── tests/
-│   ├── test_auth.py                Kiểm thử SSO, JWT audience, token hết hạn & bảo vệ API
-│   └── test_health.py              Kiểm thử Swagger /docs & giao diện đăng nhập SSO
+│   ├── test_auth.py                Kiểm thử SSO, JWT, /me 503/timeout & auth_error
+│   ├── test_health.py              Kiểm thử Swagger /docs & giao diện đăng nhập SSO
+│   └── test_movies.py              Kiểm thử tìm kiếm nhiều từ khóa, gợi ý & lỗi 404
 ├── requirements.txt                Dependencies runtime tối giản cho Render
 ├── requirements-train.txt          Dependencies cho pipeline offline (pandas, scipy, sklearn)
 ├── render.yaml                     Render Blueprint (Web Service Free + PostgreSQL Free)
@@ -104,6 +106,21 @@ Truy cập:
 
 ---
 
+## Đánh giá mô hình (Offline Evaluation)
+
+Chạy đánh giá trên bộ `ml-latest-small` (chia 80% train / 20% test theo từng người dùng có ≥ 10 lượt đánh giá, ngưỡng liên quan `rating >= 4.0`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate_model.py
+```
+
+- **Tập dữ liệu đánh giá:** `80,672` train ratings, `20,164` test ratings, **604** người dùng được đánh giá.
+- **Item–Item CF (Adjusted Cosine + Significance Weighting):** `Precision@10 = 0.1334` (`HitRate@10 = 0.6126`)
+- **Baseline phim phổ biến (Popularity):** `Precision@10 = 0.1129` (`HitRate@10 = 0.5414`)
+- Kiểm tra định tính Top 10 gợi ý cho 10 phim phổ biến (như *Forrest Gump*, *Shawshank Redemption*, *Pulp Fiction*, *The Matrix*, *Star Wars IV*, *Terminator 2*) cho kết quả nhất quán về thể loại và loạt phim (ví dụ *Star Wars IV* gợi ý *Star Wars V* với `sim=0.6790`, *Star Wars VI* với `sim=0.6257`; *Terminator 2* gợi ý *The Terminator* với `sim=0.5020`).
+
+---
+
 ## Kiểm thử
 
 ```powershell
@@ -111,7 +128,7 @@ Truy cập:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Bộ test kiểm tra `/docs`, trang đăng nhập SSO tại `/`, endpoint công khai `/api/config`, từ chối truy cập thiếu token (`401`), kiểm tra chữ ký JWT cục bộ, sai `audience` và token hết hạn.
+Bộ test (**16/16 passed** trên Python 3.12) kiểm tra `/docs`, trang đăng nhập SSO tại `/`, `/api/config`, từ chối truy cập thiếu token (`401`), kiểm tra chữ ký JWT sai/hết hạn/sai `audience`, xác thực `/me` (kể cả lỗi non-JSON và timeout trả `503`), không hiển thị nguyên văn `auth_error` từ URL, tìm kiếm nhiều từ khóa (`"The Matrix"` -> `"Matrix, The (1999)"`), gợi ý phim và lỗi `404`.
 
 ---
 
@@ -132,17 +149,18 @@ Bộ test kiểm tra `/docs`, trang đăng nhập SSO tại `/`, endpoint công 
 
 ## Triển khai lên Render & kết nối Identity SSO
 
-1. **Tạo Blueprint trên Render:**
-   - Vào **New + → Blueprint**, kết nối repository `NguyenPhuc-05/MovieMatch` (nhánh `main`).
-   - `render.yaml` tự động khởi tạo Web Service `moviematch-api` (Free) và PostgreSQL `moviematch-db` (Free) kèm biến `CLIENT_ID=project-four-api`, `IDP_API_URL=https://identity-service-v2.onrender.com`, `VERIFY_TOKENS_WITH_IDENTITY=true`.
-2. **Cấp quyền Client trên `identity-service-v2`:**
-   - Trong Environment của service `identity-service-v2` trên Render, thêm `project-four-api` vào danh sách `CLIENT_IDS` (cách nhau bằng dấu phẩy).
-3. **Nạp dữ liệu lên Render Postgres:**
-   - Lấy **External Database URL** trong mục **Connections** của `moviematch-db`, sau đó chạy từ máy cá nhân:
+- **Web Service (Production):** [https://moviematch-api-r0so.onrender.com](https://moviematch-api-r0so.onrender.com) ([Render Dashboard](https://dashboard.render.com/web/srv-dc8c99t9el5s73fpes9g))
+- **Project DA4:** [https://dashboard.render.com/project/prj-dc84o5k9v7es73840v20](https://dashboard.render.com/project/prj-dc84o5k9v7es73840v20)
+- **PostgreSQL (dùng chung instance `skypulse-postgres`, database riêng `moviematch`):** [https://dashboard.render.com/d/dpg-dc7tto7lk1mc73frube0-a](https://dashboard.render.com/d/dpg-dc7tto7lk1mc73frube0-a)
 
-```powershell
-$env:DATABASE_URL="DAN_EXTERNAL_DATABASE_URL_VAO_DAY"
-.\.venv\Scripts\python.exe scripts\load_to_postgres.py
-```
+1. **Cấu hình Web Service `moviematch-api` trên Render:**
+   - Kết nối repo `NguyenPhuc-05/MovieMatch` (nhánh `main`, auto-deploy).
+   - Đặt `DATABASE_URL` = **Internal Database URL** trỏ tới database `moviematch`.
+   - Đặt `Health Check Path` = `/health` và đưa service vào project `da4`.
+   - Các biến môi trường SSO: `CLIENT_ID=project-four-api`, `IDP_API_URL=https://identity-service-v2.onrender.com`, `VERIFY_TOKENS_WITH_IDENTITY=true`, `IDENTITY_VERIFICATION_CACHE_SECONDS=30`.
+2. **Cấp quyền Client trên `identity-service-v2`:**
+   - Trong Environment của service `identity-service-v2` trên Render, nối thêm `project-four-api` vào danh sách `CLIENT_IDS` (cách nhau bằng dấu phẩy, giữ nguyên các giá trị cũ).
+3. **Nạp dữ liệu lên database `moviematch`:**
+   - Thêm IP tạm thời vào Allowlist của `skypulse-postgres`, tạo database `moviematch`, chạy `scripts/load_to_postgres.py` trỏ tới database `moviematch`, sau đó xóa IP khỏi Allowlist.
 
 > **Lưu ý gói Render Free:** Web Service Free tự ngủ sau 15 phút không có truy cập (lần mở lại đầu tiên mất ~1 phút; nên mở `/health` trước khi demo). Free Postgres có thời hạn 30 ngày; khi hết hạn chỉ cần tạo DB mới và chạy lại `scripts/load_to_postgres.py`.
