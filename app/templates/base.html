@@ -3,24 +3,41 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#08090b">
     <title>{% block title %}MovieMatch{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
 </head>
 <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
     <header class="site-header">
-        <a class="brand" href="/">MovieMatch</a>
-        <div class="header-actions">
+        <a class="brand" href="/" aria-label="MovieMatch trang chủ">
+            <span class="brand-mark">M</span><span>MOVIEMATCH</span>
+        </a>
+        <nav class="main-nav" aria-label="Điều hướng chính">
+            <a class="{{ 'active' if active_tab == 'home' else '' }}" href="/">Trang chủ</a>
             {% if user %}
-            <span class="user-badge">{{ user.email or ("User #" ~ user.id) }}</span>
-            <form method="post" action="/auth/logout" class="logout-form">
-                <button type="submit" class="btn-ghost">Dang xuat</button>
-            </form>
+            <a class="{{ 'active' if active_tab == 'discover' else '' }}" href="/discover">Khám phá</a>
+            <a class="{{ 'active' if active_tab == 'for_you' else '' }}" href="/for-you">Dành cho bạn</a>
+            <a class="{{ 'active' if active_tab == 'profile' else '' }}" href="/profile">Hồ sơ</a>
+            {% if user.is_owner %}<a class="{{ 'active' if active_tab == 'admin' else '' }}" href="/admin">Quản trị</a>{% endif %}
             {% endif %}
-            <a class="docs-link" href="/docs">API Docs</a>
+            <a class="{{ 'active' if active_tab == 'about' else '' }}" href="/about">Giới thiệu</a>
+        </nav>
+        <div class="header-actions">
+            <a class="service-pill" href="{{ model_api_url }}/docs" target="_blank" rel="noreferrer">
+                <i class="status-dot {{ model_status.status }}"></i> Model API
+            </a>
+            {% if user %}
+            <span class="avatar" title="{{ user.email or user.id }}">{{ (user.email or 'U')[0] | upper }}</span>
+            <form method="post" action="/auth/logout"><button class="icon-button" type="submit">Thoát</button></form>
+            {% endif %}
         </div>
     </header>
-    <main class="container">
-        {% block content %}{% endblock %}
-    </main>
+    <main>{% block content %}{% endblock %}</main>
+    <footer class="site-footer">
+        <div><span class="brand-mini">M</span> MovieMatch · DA4 Học máy nâng cao</div>
+        <div class="footer-links"><a href="/about">Kiến trúc</a><a href="/docs">Web API</a><a href="{{ model_api_url }}/docs">Model API</a></div>
+    </footer>
 </body>
 </html>

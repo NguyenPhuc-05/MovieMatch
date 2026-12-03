@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import movie_card %}
+{% block title %}Dành cho bạn · MovieMatch{% endblock %}
+{% block content %}
+<section class="page-hero taste-hero">
+    <div><p class="eyebrow">TASTE ENGINE</p><h1>Dành riêng cho bạn</h1><p>Mô hình tổng hợp similarity từ {{ seed_count }} hạt giống: phim bạn đánh giá tốt và danh sách muốn xem.</p></div>
+    <div class="taste-orbit"><strong>{{ seed_count }}</strong><span>tín hiệu gu phim</span><i></i><i></i><i></i></div>
+</section>
+<section class="signal-grid content-section"><article><b>{{ rating_count }}</b><span>phim đã chấm</span></article><article><b>{{ watchlist_count }}</b><span>phim muốn xem</span></article><article><b>{{ movies|length }}</b><span>đề xuất mới</span></article></section>
+<section class="content-section">
+    <div class="section-heading"><div><p class="eyebrow">PERSONALIZED MIX</p><h2>Hàng phim của bạn</h2></div><a href="/discover">Thêm tín hiệu →</a></div>
+    {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+    {% if not seed_count %}<div class="empty-state large"><span>✦</span><b>MovieMatch chưa đọc được gu của bạn</b><p>Hãy lưu hoặc chấm ít nhất một phim từ tab Khám phá.</p><a class="btn-primary" href="/discover">Bắt đầu khám phá</a></div>{% else %}<div class="movie-grid">{% for movie in movies %}{{ movie_card(movie, watchlist, '/for-you', ("%d%%" | format((movie.personalized_score * 100) | int)) if movie.personalized_score < 1 else 'TOP') }}{% endfor %}</div>{% endif %}
+</section>
+{% endblock %}

@@ -2,13 +2,39 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import jwt
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app import auth
+from app.database import Base, get_db
 from app.main import app
 
 client = TestClient(app)
 TEST_SECRET = "local-test-secret-for-moviematch-sso-32chars"
+
+
+@pytest.fixture(autouse=True)
+def isolated_database():
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        with TestingSessionLocal() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield
+    app.dependency_overrides.pop(get_db, None)
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
 
 
 def _make_token(
@@ -180,4 +206,4 @@ def test_home_ignores_arbitrary_auth_error():
 
     res_known = client.get("/?auth_error=login_required")
     assert res_known.status_code == 200
-    assert "Vui long dang nhap bang Identity SSO." in res_known.text
+    assert "Vui lòng đăng nhập bằng Identity SSO để tiếp tục." in res_known.text

@@ -1,0 +1,24 @@
+{% macro movie_card(movie, watchlist, next_url, badge='GỢI Ý') -%}
+<article class="movie-card">
+    <a class="poster" href="/recommendations/{{ movie.movie_id }}" aria-label="Xem gợi ý cho {{ movie.title }}">
+        <span class="poster-rank">{{ badge }}</span>
+        <span class="poster-letter">{{ movie.title[0] | upper }}</span>
+        <span class="poster-glow"></span>
+    </a>
+    <div class="movie-card-body">
+        <a class="movie-title" href="/recommendations/{{ movie.movie_id }}">{{ movie.title }}</a>
+        <p class="genres">{{ movie.genres | replace('|', ' · ') }}</p>
+        <div class="movie-meta">
+            <span>★ {{ "%.2f" | format(movie.average_rating) }}</span>
+            <span>{{ movie.rating_count }} lượt</span>
+            {% if movie.personalized_score is defined %}<span>{{ "%.3f" | format(movie.personalized_score) }} match</span>{% endif %}
+        </div>
+        <form method="post" action="/watchlist/{{ movie.movie_id }}">
+            <input type="hidden" name="next_url" value="{{ next_url }}">
+            <button class="watch-button {{ 'saved' if movie.movie_id in watchlist else '' }}" type="submit">
+                {{ '✓ Đã lưu' if movie.movie_id in watchlist else '+ Danh sách' }}
+            </button>
+        </form>
+    </div>
+</article>
+{%- endmacro %}

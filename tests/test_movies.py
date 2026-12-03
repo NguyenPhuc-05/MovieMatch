@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.auth import AUTH_COOKIE_NAME
 from app.database import Base, get_db
 from app.main import app
+from app.model_client import get_model_client
 from app.models import Movie, MovieSimilarity
 
 TEST_SECRET = "local-test-secret-for-moviematch-sso-32chars"
@@ -89,7 +90,42 @@ def db_client(monkeypatch):
         finally:
             db.close()
 
+    class FakeModelClient:
+        url = "https://model.example.test"
+
+        def status_snapshot(self):
+            return {"status": "up", "url_host": "model.example.test"}
+
+        async def search(self, query, limit=20):
+            values = [
+                {"movie_id": 1, "title": "Toy Story (1995)", "genres": "Adventure|Animation", "average_rating": 3.92, "rating_count": 215},
+                {"movie_id": 2571, "title": "Matrix, The (1999)", "genres": "Action|Sci-Fi|Thriller", "average_rating": 4.19, "rating_count": 278},
+                {"movie_id": 79132, "title": "Inception (2010)", "genres": "Action|Sci-Fi|Thriller", "average_rating": 4.07, "rating_count": 143},
+            ]
+            tokens = query.lower().split()
+            return [item for item in values if all(token in item["title"].lower() for token in tokens)][:limit]
+
+        async def popular(self, limit=20, genre=None):
+            values = await self.search("", limit)
+            if genre:
+                values = [item for item in values if genre.lower() in item["genres"].lower()]
+            return values
+
+        async def similar(self, movie_id, limit=20):
+            if movie_id != 2571:
+                from app.model_client import ModelServiceError
+                raise ModelServiceError("Không tìm thấy phim", status_code=404)
+            return {
+                "movie": {"movie_id": 2571, "title": "Matrix, The (1999)", "genres": "Action|Sci-Fi|Thriller", "average_rating": 4.19, "rating_count": 278},
+                "items": [{"movie_id": 79132, "title": "Inception (2010)", "genres": "Action|Sci-Fi|Thriller", "average_rating": 4.07, "rating_count": 143, "similarity": 0.4512, "common_raters": 85, "rank": 1}],
+            }
+
+        async def movie(self, movie_id):
+            found = await self.search(str(movie_id), 1)
+            return found[0] if found else {"movie_id": movie_id, "title": f"Movie #{movie_id}", "genres": "", "average_rating": 0, "rating_count": 0}
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_model_client] = lambda: FakeModelClient()
     try:
         yield TestClient(app)
     finally:
@@ -109,7 +145,7 @@ def test_multi_keyword_search_matches_inverted_title(db_client):
     assert "Matrix, The (1999)" in titles
 
     db_client.cookies.set(AUTH_COOKIE_NAME, token)
-    home_res = db_client.get("/?q=The+Matrix")
+    home_res = db_client.get("/discover?q=The+Matrix")
     assert home_res.status_code == 200
     assert "Matrix, The (1999)" in home_res.text
 
@@ -143,3 +179,24 @@ def test_nonexistent_movie_returns_404(db_client):
     db_client.cookies.set(AUTH_COOKIE_NAME, token)
     page_res = db_client.get("/recommendations/999999")
     assert page_res.status_code == 404
+
+
+def test_user_rating_watchlist_and_profile_are_persistent(db_client):
+    token = _make_token()
+    db_client.cookies.set(AUTH_COOKIE_NAME, token)
+
+    assert db_client.post(
+        "/ratings/2571",
+        data={"rating": 5, "next_url": "/profile"},
+        follow_redirects=False,
+    ).status_code == 303
+    assert db_client.post(
+        "/watchlist/79132",
+        data={"next_url": "/profile"},
+        follow_redirects=False,
+    ).status_code == 303
+
+    profile = db_client.get("/api/profile")
+    assert profile.status_code == 200
+    assert profile.json()["rating_count"] == 1
+    assert profile.json()["watchlist_count"] == 1
