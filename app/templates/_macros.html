@@ -2,8 +2,7 @@
 <article class="movie-card">
     <a class="poster" href="/recommendations/{{ movie.movie_id }}" aria-label="Xem gợi ý cho {{ movie.title }}">
         <span class="poster-rank">{{ badge }}</span>
-        <span class="poster-letter">{{ movie.title[0] | upper }}</span>
-        <span class="poster-glow"></span>
+        {{ cover(movie.movie_id, movie.title) }}
     </a>
     <div class="movie-card-body">
         <a class="movie-title" href="/recommendations/{{ movie.movie_id }}">{{ movie.title }}</a>
@@ -21,4 +20,9 @@
         </form>
     </div>
 </article>
+{%- endmacro %}
+{% macro cover(movie_id, title, size='w342', loading='lazy') -%}
+{% set url = poster_url(movie_id, size) %}
+<img class="cover-image" src="{{ url }}" alt="" loading="{{ loading }}" decoding="async" onerror="this.onerror=null;this.src='/static/cover-placeholder.svg'">
+<span class="cover-title{% if url.startswith('/static/') %} is-placeholder{% endif %}">{{ title }}</span>
 {%- endmacro %}

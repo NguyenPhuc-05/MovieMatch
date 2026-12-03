@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from app.posters import POSTERS, poster_url
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -61,6 +62,8 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+templates.env.globals["poster_url"] = poster_url
+templates.env.globals["poster_source_enabled"] = any(POSTERS.values())
 
 
 def _is_secure_cookie() -> bool:
