@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from app.posters import POSTERS, poster_url
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -61,6 +62,8 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+templates.env.globals["poster_url"] = poster_url
+templates.env.globals["poster_source_enabled"] = any(POSTERS.values())
 
 
 def _is_secure_cookie() -> bool:
@@ -451,3 +454,14 @@ def health(db: Session = Depends(get_db), model: MovieModelClient = Depends(get_
         "status": "ok", "database": "connected",
         "model_api": model.status_snapshot(), "version": app.version,
     }
+
+
+@app.get("/ready", include_in_schema=False)
+async def ready(model: MovieModelClient = Depends(get_model_client)):
+    try:
+        catalog_ready = bool(await model.popular(limit=1))
+    except ModelServiceError:
+        catalog_ready = False
+    if not catalog_ready:
+        raise HTTPException(status_code=503, detail="Chưa kết nối được catalog mô hình")
+    return {"status": "ready", "model_api": "connected"}

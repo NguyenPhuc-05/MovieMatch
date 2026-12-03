@@ -36,7 +36,7 @@ Blueprint `render.yaml` dùng `projects → environments → services` để gom
 - `moviematch-model-api`: Model API, build `requirements-model.txt`.
 - `moviematch-internal`: env group sinh `MODEL_API_KEY` dùng chung.
 
-Blueprint lấy `MOVIEMATCH_POSTGRES_CLUSTER_URL` từ instance Postgres hiện có. Hai service kết nối tới database `moviematch` trên instance đó. Web lấy `MODEL_API_HOST` từ hostname công khai của Model API. Cả hai chạy ở Singapore với gói Free, một Uvicorn worker và health path `/health`.
+Blueprint lấy `MOVIEMATCH_POSTGRES_CLUSTER_URL` từ instance Postgres hiện có. Hai service kết nối tới database `moviematch` trên instance đó. Web dùng `MODEL_API_URL` để gọi endpoint công khai của Model API. Cả hai chạy ở Singapore với gói Free, một Uvicorn worker và health path `/health`.
 
 ## Khôi phục
 
