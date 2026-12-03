@@ -3,7 +3,7 @@
 projects:
   - name: da4-moviematch
     environments:
-      - name: production
+      - name: Production
         services:
           - type: web
             name: moviematch-model-api
