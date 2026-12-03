@@ -119,4 +119,4 @@ Không tạo Postgres Free thứ hai. DA4 dùng **cùng instance `skypulse-postg
 
 Xem chi tiết vận hành tại [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-> Render Free Web Service có thể ngủ khi không hoạt động; trước buổi demo nên mở `/health` của Identity, Model API và Web. PostgreSQL Free hiện có ngày hết hạn nên cần xuất backup và chuẩn bị nạp lại CSV/runtime schema khi thay database.
+> Render Free Web Service có thể ngủ khi không hoạt động. Trước buổi demo, mở `/health` của Identity, Model API và Web, sau đó kiểm tra `/ready` trên Web. Dashboard ghi `skypulse-postgres` hết hạn ngày 01/01/2027. Cần sao lưu dữ liệu người dùng và chuyển PostgreSQL trước mốc đó để giữ dữ liệu của cả DA3 và DA4. [Giới hạn Render Free](https://render.com/docs/free#free-postgres)

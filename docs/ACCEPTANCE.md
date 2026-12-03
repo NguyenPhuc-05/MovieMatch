@@ -16,16 +16,16 @@
 
 ## Trước khi demo production
 
-- [ ] Blueprint plan đã được review và approve.
-- [ ] Model API và Web đều ở trạng thái Live.
-- [ ] Kết nối của hai service cùng trỏ logical database `moviematch`.
-- [ ] Web gọi đúng hostname của service mô hình.
-- [ ] Identity `CLIENT_IDS` có `project-four-api` và vẫn giữ DA1–DA3.
+- [x] Blueprint đã được duyệt và áp dụng vào môi trường `Production` của project `da4-moviematch`.
+- [x] Model API và Web đều ở trạng thái Live.
+- [x] Kết nối của hai service cùng trỏ logical database `moviematch`.
+- [x] Web xử lý thành công truy vấn catalog có xác thực qua `/ready`. Model API trả 401 nếu gọi thẳng catalog thiếu khóa.
+- [x] Identity `CLIENT_IDS` có `project-four-api` và vẫn giữ DA1–DA3. Phép thử với thông tin sai nhận 401 thay cho lỗi client không hợp lệ.
 - [ ] Đăng ký/đăng nhập thật thành công.
 - [ ] Chấm điểm + thêm watchlist, refresh và đăng nhập lại vẫn còn dữ liệu.
 - [ ] `/for-you` sinh danh sách sau ít nhất hai phim hạt giống.
 - [ ] Tài khoản owner mở được `/admin`; user thường bị từ chối.
-- [ ] Mở `/health` của ba service trước buổi demo. Web cần trả `ready` ở `/ready` để xác nhận gọi được catalog có xác thực.
+- [ ] Mở `/health` của ba service trước buổi demo để đánh thức các Free instances.
 
 ## Tiêu chí lỗi chấp nhận
 
