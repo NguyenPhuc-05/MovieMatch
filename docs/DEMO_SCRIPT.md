@@ -6,7 +6,7 @@
 4. **Dấu ấn cá nhân (90 giây):** chấm 4–5 sao cho hai phim khác nhau, thêm một phim vào watchlist, mở Dành cho bạn và giải thích gợi ý đa hạt giống.
 5. **Persistence (45 giây):** mở Hồ sơ, refresh hoặc đăng xuất/đăng nhập lại để chứng minh rating/watchlist còn tồn tại.
 6. **Quản trị (45 giây):** mở tab Quản trị bằng tài khoản owner, trình bày trạng thái Model API, số lượng phim/quan hệ, user và hoạt động.
-7. **Mô hình (60 giây):** mở Swagger Model API; trình bày adjusted cosine + significance weighting và Precision@10 0.1334 so với baseline 0.1129.
+7. **Mô hình (60 giây):** mở Swagger Model API, trình bày adjusted cosine + significance weighting và Precision@10 0.0662 so với baseline 0.1129 theo cùng tập chia.
 8. **Kết thúc (30 giây):** mở trang Giới thiệu, nhắc lại khả năng tái triển khai qua Blueprint và pipeline.
 
 ## Phương án khi Free service cold start

@@ -45,8 +45,10 @@ Adjusted Cosine trừ trung bình rating từng người dùng trước khi tín
 
 | Metric @10 | MovieMatch | Popularity baseline |
 | --- | ---: | ---: |
-| Precision | **0.1334** | 0.1129 |
-| Hit rate | **0.6126** | 0.5414 |
+| Precision | 0.0662 | 0.1129 |
+| Hit rate | 0.4387 | 0.5414 |
+
+Đánh giá dùng chính sách xếp hạng của Model API, chọn hạt giống theo timestamp trong tập train, loại tất cả phim đã chấm trong train và giữ phim test có rating từ 4 sao làm đáp án. Mô hình không bù phim phổ biến khi danh sách ngắn. MovieLens không có watchlist, nên phép đo chỉ dùng rating. Trong phép đo này, baseline phổ biến đạt điểm cao hơn mô hình cá nhân hóa.
 
 Dữ liệu sẵn có: 9.742 phim, 45.324 quan hệ tương tự; tham số chính `MIN_RATINGS_PER_MOVIE=10`, `MIN_COMMON_RATERS=3`, `FINAL_K=20`.
 

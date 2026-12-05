@@ -71,8 +71,8 @@ def model_metadata():
         "algorithm": "Adjusted cosine + significance weighting",
         "dataset": "MovieLens Latest Small",
         "offline_metrics": {
-            "precision_at_10": 0.1334,
-            "hit_rate_at_10": 0.6126,
+            "precision_at_10": 0.0662,
+            "hit_rate_at_10": 0.4387,
             "popularity_precision_at_10": 0.1129,
             "popularity_hit_rate_at_10": 0.5414,
         },

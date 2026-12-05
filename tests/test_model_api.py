@@ -59,7 +59,8 @@ def test_model_metadata_and_health_are_public(model_client):
     assert model_client.get("/health").json()["model_loaded"] is True
     metadata = model_client.get("/api/v1/model").json()
     assert metadata["model_version"] == "adjusted-cosine-significance-v1"
-    assert metadata["offline_metrics"]["precision_at_10"] > metadata["offline_metrics"]["popularity_precision_at_10"]
+    assert metadata["offline_metrics"]["precision_at_10"] == 0.0662
+    assert metadata["offline_metrics"]["popularity_precision_at_10"] == 0.1129
 
 
 def test_catalog_endpoints_require_internal_key(model_client):

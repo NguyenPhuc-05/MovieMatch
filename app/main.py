@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from app.posters import POSTERS, poster_url
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from recommendation_policy import build_seeds
 
 from app.auth import (
     AUTH_COOKIE_NAME,
@@ -255,19 +256,18 @@ async def for_you(
         return RedirectResponse(url="/?auth_error=login_required", status_code=303)
     ratings = get_ratings(db, user["id"])
     watch_ids = watchlist_ids(db, user["id"])
-    seeds = [
-        {"movie_id": row.movie_id, "weight": max(0.25, (row.rating - 2) / 2)}
-        for row in ratings if row.rating >= 3
-    ]
     rated_ids = {row.movie_id for row in ratings}
-    for movie_id in watch_ids:
-        if movie_id not in rated_ids:
-            seeds.append({"movie_id": movie_id, "weight": 0.75})
+    seeds = [
+        {"movie_id": movie_id, "weight": weight}
+        for movie_id, weight in build_seeds(
+            ((row.movie_id, row.rating) for row in ratings), watch_ids
+        )
+    ]
     items: list[dict] = []
     error = None
     if seeds:
         try:
-            items = await model.personalized(seeds[:20], 30, exclude_ids=sorted(rated_ids | set(watch_ids)))
+            items = await model.personalized(seeds, 30, exclude_ids=sorted(rated_ids | set(watch_ids)))
         except ModelServiceError as exc:
             error = str(exc)
     return templates.TemplateResponse(
