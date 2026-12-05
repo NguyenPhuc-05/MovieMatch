@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,8 +16,10 @@ from recommendation_policy import build_seeds
 
 from app.auth import (
     AUTH_COOKIE_NAME,
+    SSOUnavailable,
     get_current_user,
     get_optional_user,
+    get_public_user,
     get_sso_config,
     login_with_identity,
     register_with_identity,
@@ -97,11 +100,24 @@ def _require_owner(user: dict) -> None:
         raise HTTPException(status_code=403, detail="Yêu cầu quyền quản trị viên")
 
 
+@app.exception_handler(SSOUnavailable)
+async def sso_unavailable_page(request: Request, exc: SSOUnavailable):
+    if request.url.path.startswith("/api/"):
+        return await http_exception_handler(request, exc)
+    model = get_model_client()
+    return templates.TemplateResponse(
+        request=request,
+        name="sso_unavailable.html",
+        context=_base_context(request, None, model, ""),
+        status_code=503,
+    )
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def home(
     request: Request,
     auth_error: str | None = Query(default=None),
-    user: dict | None = Depends(get_optional_user),
+    user: dict | None = Depends(get_public_user),
     db: Session = Depends(get_db),
     model: MovieModelClient = Depends(get_model_client),
 ):
@@ -354,7 +370,7 @@ def profile_clear(user: dict = Depends(get_current_user), db: Session = Depends(
 @app.get("/about", response_class=HTMLResponse, include_in_schema=False)
 async def about(
     request: Request,
-    user: dict | None = Depends(get_optional_user),
+    user: dict | None = Depends(get_public_user),
     model: MovieModelClient = Depends(get_model_client),
 ):
     metadata = None

@@ -205,7 +205,20 @@ async def get_current_user(
     token = _extract_token(request, credentials)
     if not token:
         raise _unauthorized("Yeu cau dang nhap.")
-    return await verify_token(token)
+    return await _verify_session(token)
+
+
+class SSOUnavailable(HTTPException):
+    pass
+
+
+async def _verify_session(token: str) -> dict:
+    try:
+        return await verify_token(token)
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            raise SSOUnavailable(status_code=503, detail=exc.detail, headers=exc.headers) from exc
+        raise
 
 
 async def get_optional_user(
@@ -216,8 +229,18 @@ async def get_optional_user(
     if not token:
         return None
     try:
-        return await verify_token(token)
-    except HTTPException:
+        return await _verify_session(token)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            return None
+        raise
+
+
+async def get_public_user(request: Request, credentials=Security(security)) -> dict | None:
+    try:
+        return await get_optional_user(request, credentials)
+    except SSOUnavailable:
+        request.state.sso_unavailable = True
         return None
 
 
