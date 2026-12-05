@@ -1,9 +1,19 @@
 {% extends "base.html" %}
 {% from "_macros.html" import movie_card %}
+{% macro backdrop() %}
+<div class="home-backdrop" aria-hidden="true">
+    <div class="home-poster-wall">
+        {% for id in (1, 260, 1196, 589, 296, 318, 2571, 79132, 480, 356, 593, 2959, 50, 2858, 110) %}
+        <img src="{{ poster_url(id, 'w185') }}" alt="" width="185" height="278" decoding="async" fetchpriority="low" onerror="this.onerror=null;this.src='/static/cover-placeholder.svg'">
+        {% endfor %}
+    </div>
+</div>
+{% endmacro %}
 {% block title %}MovieMatch · Gu phim của riêng bạn{% endblock %}
 {% block content %}
 {% if not user %}
-<section class="login-stage">
+<section class="login-stage home-hero">
+    {{ backdrop() }}
     <div class="login-copy">
         <p class="eyebrow">Identity SSO · ONE ACCOUNT · FOUR PROJECTS</p>
         <h1>Mỗi tối xem gì?<br><em>Để MovieMatch hiểu gu bạn.</em></h1>
@@ -11,6 +21,7 @@
         <div class="feature-strip">
             <span><b>9.742</b> phim</span><span><b>100K+</b> ratings</span><span><b>2</b> API độc lập</span>
         </div>
+        <a class="home-guide-link" href="#faq">Tìm hiểu MovieMatch <span aria-hidden="true">↓</span></a>
     </div>
     <div class="auth-shell">
         <div class="auth-heading"><span class="brand-mark large">M</span><div><h2>Bắt đầu hành trình</h2><p>Tài khoản dùng chung DA1–DA4</p></div></div>
@@ -33,7 +44,8 @@
     </div>
 </section>
 {% else %}
-<section class="cinema-hero">
+<section class="cinema-hero home-hero">
+    {{ backdrop() }}
     <div class="hero-content">
         <p class="eyebrow">MOVIEMATCH ORIGINAL</p>
         <h1>Gu phim không phải thể loại.<br><em>Đó là một dấu vân tay.</em></h1>
@@ -55,4 +67,37 @@
     <article><span>03</span><h3>Nhận hàng phim riêng</h3><p>Nhiều hạt giống được tổng hợp thành đề xuất cá nhân hóa.</p></article>
 </section>
 {% endif %}
+<section class="content-section home-faq" id="faq" aria-labelledby="faq-title">
+    <div class="home-faq-intro">
+        <h2 id="faq-title">Câu hỏi về<br>MovieMatch</h2>
+        <p>Hiểu cách tìm phim, lưu sở thích và nhận gợi ý trên DA4.</p>
+        <a class="home-guide-link" href="/about">Xem cách hệ thống hoạt động <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="home-faq-list">
+        <details>
+            <summary>MovieMatch giúp mình làm gì?</summary>
+            <p>Bạn có thể tìm phim theo tên hoặc thể loại, xem phim tương tự, chấm sao và lưu danh sách xem sau. MovieMatch giúp bạn chọn phim để xem và không phát phim trực tiếp.</p>
+        </details>
+        <details>
+            <summary>Chưa chấm phim nào thì bắt đầu ở đâu?</summary>
+            <p>Vào Khám phá, tìm một phim bạn thích rồi mở mục phim tương tự. Chấm sao hoặc lưu vài phim để bắt đầu xây danh sách gợi ý riêng.</p>
+        </details>
+        <details>
+            <summary>Gợi ý “Dành cho bạn” được tính thế nào?</summary>
+            <p>Mô hình học độ tương đồng giữa các phim từ lượt chấm MovieLens. Khi có tín hiệu từ điểm sao và danh sách xem sau của bạn, hệ thống dùng chúng để xếp hạng phim phù hợp.</p>
+        </details>
+        <details>
+            <summary>Dữ liệu phim và poster đến từ đâu?</summary>
+            <p>Danh mục và lượt chấm dùng để học mô hình đến từ MovieLens Latest Small. Poster lấy từ TMDB theo mã phim. Phim thiếu poster dùng bìa MovieMatch.</p>
+        </details>
+        <details>
+            <summary>Mình có thể dùng tài khoản của dự án khác không?</summary>
+            <p>Có. MovieMatch dùng chung tài khoản Identity với DA1–DA3. Bạn dùng tài khoản đó để đăng nhập và mở lại hồ sơ MovieMatch của mình.</p>
+        </details>
+        <details>
+            <summary>Mình xem lại phim đã lưu và điểm đã chấm ở đâu?</summary>
+            <p>Vào Hồ sơ để xem lại điểm đã chấm và danh sách muốn xem. Trên trang chi tiết phim, bạn có thể đổi điểm hoặc bỏ phim khỏi danh sách.</p>
+        </details>
+    </div>
+</section>
 {% endblock %}
