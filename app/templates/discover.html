@@ -6,6 +6,7 @@
     <p class="eyebrow">KHÁM PHÁ THƯ VIỆN</p><h1>Tìm bộ phim tiếp theo</h1>
     <form class="search-bar" method="get" action="/discover"><span>⌕</span><input name="q" value="{{ query }}" placeholder="Tên phim, ví dụ: The Matrix" autofocus><button type="submit">Tìm kiếm</button></form>
     <div class="genre-chips"><a class="{{ 'active' if not genre else '' }}" href="/discover">Tất cả</a>{% for item in genres %}<a class="{{ 'active' if genre == item else '' }}" href="/discover?genre={{ item | urlencode }}">{{ item }}</a>{% endfor %}</div>
+    <a class="home-guide-link" href="/screening">Chưa biết tên phim? Chọn theo tâm trạng <span aria-hidden="true">→</span></a>
 </section>
 <section class="content-section">
     <div class="section-heading"><div><p class="eyebrow">{{ 'KẾT QUẢ TÌM KIẾM' if query else 'XẾP HẠNG KHÁM PHÁ' }}</p><h2>{{ '“' ~ query ~ '”' if query else (genre or 'Phim nổi bật') }}</h2></div><span>{{ movies|length }} kết quả</span></div>

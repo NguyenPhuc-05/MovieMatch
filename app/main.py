@@ -297,6 +297,43 @@ async def for_you(
     )
 
 
+SCREENING_MOODS = {
+    "all": ("Cho mình bất ngờ", None),
+    "fun": ("Muốn cười", "Comedy"),
+    "adventure": ("Muốn phiêu lưu", "Adventure"),
+    "mystery": ("Muốn phá án", "Mystery"),
+    "future": ("Muốn tới tương lai", "Sci-Fi"),
+    "romance": ("Muốn chút lãng mạn", "Romance"),
+}
+
+
+@app.get("/screening", response_class=HTMLResponse, include_in_schema=False)
+async def screening_room(
+    request: Request,
+    mood: str = Query(default="all", max_length=20),
+    user: dict | None = Depends(get_optional_user),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    if user is None:
+        return RedirectResponse(url="/?auth_error=login_required", status_code=303)
+    mood = mood if mood in SCREENING_MOODS else "all"
+    label, genre = SCREENING_MOODS[mood]
+    movies = []
+    error = None
+    try:
+        movies = await model.popular(limit=24, genre=genre)
+    except ModelServiceError as exc:
+        error = str(exc)
+    return templates.TemplateResponse(
+        request=request,
+        name="screening.html",
+        context=_base_context(
+            request, user, model, "screening", mood=mood, mood_label=label,
+            moods=SCREENING_MOODS, movies=movies, error=error,
+        ),
+    )
+
+
 @app.get("/profile", response_class=HTMLResponse, include_in_schema=False)
 async def profile_page(
     request: Request,

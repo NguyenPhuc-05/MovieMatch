@@ -253,3 +253,11 @@ def test_watchlist_can_remove_when_model_is_down(db_client, monkeypatch):
     monkeypatch.setattr(model_class, "movie", unavailable)
     assert db_client.post("/watchlist/79132", headers=headers, follow_redirects=False).status_code == 303
     assert db_client.get("/api/profile", headers=headers).json()["watchlist_count"] == 0
+def test_screening_room_filters_by_mood_and_requires_login(db_client):
+    assert db_client.get("/screening", follow_redirects=False).status_code == 303
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    result = db_client.get("/screening?mood=future", headers=headers)
+    assert result.status_code == 200
+    assert "Matrix, The (1999)" in result.text
+    assert "Toy Story (1995)" not in result.text
+    assert "screening.js" in result.text

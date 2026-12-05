@@ -40,6 +40,8 @@ Blueprint lấy `MOVIEMATCH_POSTGRES_CLUSTER_URL` từ instance Postgres hiện 
 
 ## Khôi phục
 
+DA3 kết nối database `skypulse_pm25`. DA4 Web và Model API chọn database `moviematch` trên cùng instance Render `skypulse-postgres`. Dữ liệu DA4 không dùng bảng của DA3. Hai database vẫn dùng chung tài nguyên máy chủ, lịch hết hạn và thông tin kết nối cấp instance. Để tách hạ tầng hoàn toàn, cấp instance riêng cho DA4, chuyển dữ liệu `moviematch` và đổi kết nối của cả hai service DA4 sau khi kiểm tra bản sao.
+
 1. Tạo database mới hoặc logical database `moviematch`.
 2. Đặt `DATABASE_URL` trỏ trực tiếp tới database `moviematch` khi chạy `scripts/load_to_postgres.py` để nạp catalog và bảng tương đồng.
 3. Cho Web khởi động với `AUTO_CREATE_RUNTIME_SCHEMA=true`.
