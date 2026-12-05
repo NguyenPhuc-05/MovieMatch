@@ -261,3 +261,14 @@ def test_screening_room_filters_by_mood_and_requires_login(db_client):
     assert "Matrix, The (1999)" in result.text
     assert "Toy Story (1995)" not in result.text
     assert "screening.js" in result.text
+def test_trailers_render_click_to_play_links_without_loading_iframe(db_client, monkeypatch):
+    from app import trailers
+
+    monkeypatch.setattr(trailers, "TRAILERS", {"2571": "aaaaaaa0001"})
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    for path in ("/recommendations/2571", "/screening?mood=future"):
+        response = db_client.get(path, headers=headers)
+        assert response.status_code == 200
+        assert response.text.count('data-trailer-id="aaaaaaa0001"') == 1
+        assert 'data-trailer-dialog' in response.text
+        assert '<iframe' not in response.text

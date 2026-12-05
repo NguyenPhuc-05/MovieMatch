@@ -1,0 +1,20 @@
+{% macro trailer_button(movie) -%}
+    {% set key = trailer_id(movie.movie_id) %}
+    {% if key %}
+    <a class="btn-secondary trailer-button" href="https://www.youtube.com/watch?v={{ key }}"
+       target="_blank" rel="noopener noreferrer" data-trailer-id="{{ key }}"
+       data-trailer-title="{{ movie.title }}"><span aria-hidden="true">▶</span> Xem trailer</a>
+    {% endif %}
+{%- endmacro %}
+
+{% macro trailer_player() -%}
+    <dialog class="trailer-dialog" data-trailer-dialog aria-labelledby="trailer-dialog-title">
+        <header>
+            <h2 id="trailer-dialog-title" data-trailer-heading>Trailer</h2>
+            <form method="dialog"><button class="btn-secondary" type="submit" autofocus>Đóng</button></form>
+        </header>
+        <div class="trailer-frame" data-trailer-frame></div>
+        <p>Nếu trình phát không mở, <a data-trailer-link target="_blank" rel="noopener noreferrer">xem trên YouTube ↗</a>.</p>
+    </dialog>
+    <script defer src="{{ url_for('static', path='/trailer.js') }}"></script>
+{%- endmacro %}

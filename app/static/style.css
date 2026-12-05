@@ -292,3 +292,13 @@ h2 { margin: 4px 0 0; font-size: clamp(1.5rem, 3vw, 2.4rem); letter-spacing: -.0
 @media (prefers-reduced-motion: reduce) {
     .screening-ticket.is-revealed { animation: none; }
 }
+.trailer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.trailer-button { gap: .5rem; }
+.trailer-dialog { width: min(920px, calc(100% - 28px)); max-height: calc(100dvh - 24px); padding: clamp(14px, 3vw, 24px); border: 1px solid #755262; border-radius: 18px; background: #19131d; color: #fff; }
+.trailer-dialog::backdrop { background: #07060ae8; }
+.trailer-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.trailer-dialog h2 { margin: 0; font-size: clamp(1.15rem, 4vw, 1.7rem); overflow-wrap: anywhere; }
+.trailer-dialog p { color: #dbcbd8; margin-bottom: 0; }
+.trailer-dialog p a { color: #ffb6db; text-decoration: underline; }
+.trailer-frame { background: #050407; aspect-ratio: 16 / 9; min-height: 200px; position: relative; }
+.trailer-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_trailer.html" import trailer_button, trailer_player with context %}
 {% block title %}Phòng chiếu · MovieMatch{% endblock %}
 {% block content %}
 <section class="content-section screening-room" data-screening>
@@ -25,7 +26,10 @@
                     <h2 data-title>{{ movie.title }}</h2>
                     <p data-genres>{{ movie.genres | replace('|', ' · ') }}</p>
                     <p><strong data-score>{{ "%.1f" | format(movie.average_rating) }}/5</strong> · {{ movie.rating_count }} lượt chấm</p>
-                    <a class="btn-secondary" data-detail href="/recommendations/{{ movie.movie_id }}">Xem chi tiết</a>
+                    <div class="trailer-actions">
+                        <a class="btn-secondary" data-detail href="/recommendations/{{ movie.movie_id }}">Xem chi tiết</a>
+                        {{ trailer_button(movie) }}
+                    </div>
                 </div>
             </article>
             {% endfor %}
@@ -44,5 +48,8 @@
     <p class="notice">Chưa có phim phù hợp. Hãy thử tâm trạng khác.</p>
     {% endif %}
 </section>
-{% if movies %}<script defer src="{{ url_for('static', path='/screening.js') }}"></script>{% endif %}
+{% if movies %}
+{{ trailer_player() }}
+<script defer src="{{ url_for('static', path='/screening.js') }}"></script>
+{% endif %}
 {% endblock %}

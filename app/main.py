@@ -27,6 +27,7 @@ from app.auth import (
 from app.database import ensure_runtime_schema, get_db
 from app.model_client import ModelServiceError, MovieModelClient, close_model_client, get_model_client
 from app.models import UserRating
+from app.trailers import trailer_id
 from app.user_store import (
     admin_summary,
     clear_user_data,
@@ -67,6 +68,7 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["poster_url"] = poster_url
+templates.env.globals["trailer_id"] = trailer_id
 templates.env.globals["poster_source_enabled"] = any(POSTERS.values())
 
 
