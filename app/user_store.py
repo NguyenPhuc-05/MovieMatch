@@ -78,10 +78,14 @@ def watchlist_ids(db: Session, user_id: str) -> list[int]:
     )
 
 
-def toggle_watchlist(db: Session, user_id: str, movie_id: int) -> bool:
+def toggle_watchlist(
+    db: Session, user_id: str, movie_id: int, *, add_if_missing: bool = True
+) -> bool | None:
     key = (str(user_id), movie_id)
     row = db.get(WatchlistItem, key)
     if row is None:
+        if not add_if_missing:
+            return None
         db.add(WatchlistItem(user_id=key[0], movie_id=movie_id))
         added = True
     else:

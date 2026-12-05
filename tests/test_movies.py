@@ -12,6 +12,7 @@ from app.auth import AUTH_COOKIE_NAME
 from app.database import Base, get_db
 from app.main import app
 from app.model_client import get_model_client
+from app.model_client import ModelServiceError
 from app.models import Movie, MovieSimilarity
 
 TEST_SECRET = "local-test-secret-for-moviematch-sso-32chars"
@@ -227,3 +228,28 @@ def test_for_you_excludes_low_ratings_and_interactions_beyond_seed_limit(db_clie
     seeds, exclusions = calls[0]
     assert [seed["movie_id"] for seed in seeds] == list(range(1, 21))
     assert exclusions == [*range(1, 22), 100, 200]
+@pytest.mark.parametrize("backend_status,expected", [(404, 404), (502, 503)])
+def test_catalog_errors_do_not_write_rating_or_watchlist(db_client, monkeypatch, backend_status, expected):
+    async def movie(self, movie_id):
+        raise ModelServiceError("catalog unavailable", status_code=backend_status)
+
+    model_class = app.dependency_overrides[get_model_client]().__class__
+    monkeypatch.setattr(model_class, "movie", movie)
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    assert db_client.post("/ratings/999", headers=headers, data={"rating": 4}).status_code == expected
+    assert db_client.post("/watchlist/999", headers=headers).status_code == expected
+    profile = db_client.get("/api/profile", headers=headers).json()
+    assert profile["rating_count"] == profile["watchlist_count"] == 0
+
+
+def test_watchlist_can_remove_when_model_is_down(db_client, monkeypatch):
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    assert db_client.post("/watchlist/79132", headers=headers, follow_redirects=False).status_code == 303
+
+    async def unavailable(self, movie_id):
+        raise ModelServiceError("model down")
+
+    model_class = app.dependency_overrides[get_model_client]().__class__
+    monkeypatch.setattr(model_class, "movie", unavailable)
+    assert db_client.post("/watchlist/79132", headers=headers, follow_redirects=False).status_code == 303
+    assert db_client.get("/api/profile", headers=headers).json()["watchlist_count"] == 0

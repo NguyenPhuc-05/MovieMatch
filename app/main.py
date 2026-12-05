@@ -338,26 +338,41 @@ def profile_update(
     return RedirectResponse(url="/profile?saved=1", status_code=303)
 
 
+async def _require_catalog_movie(movie_id: int, model: MovieModelClient) -> None:
+    try:
+        await model.movie(movie_id)
+    except ModelServiceError as exc:
+        if exc.status_code == 404:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phim") from exc
+        raise HTTPException(status_code=503, detail="Model API tạm thời chưa sẵn sàng") from exc
+
+
 @app.post("/ratings/{movie_id}", include_in_schema=False)
-def rate_movie(
+async def rate_movie(
     movie_id: int,
     rating: int = Form(..., ge=1, le=5),
     next_url: str = Form(default="/for-you"),
     user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
+    await _require_catalog_movie(movie_id, model)
     save_rating(db, user["id"], movie_id, rating)
     return RedirectResponse(url=_safe_next(next_url), status_code=303)
 
 
 @app.post("/watchlist/{movie_id}", include_in_schema=False)
-def watchlist_toggle(
+async def watchlist_toggle(
     movie_id: int,
     next_url: str = Form(default="/discover"),
     user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
-    toggle_watchlist(db, user["id"], movie_id)
+    removed = toggle_watchlist(db, user["id"], movie_id, add_if_missing=False)
+    if removed is None:
+        await _require_catalog_movie(movie_id, model)
+        toggle_watchlist(db, user["id"], movie_id)
     return RedirectResponse(url=_safe_next(next_url), status_code=303)
 
 
