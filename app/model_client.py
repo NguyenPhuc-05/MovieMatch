@@ -111,11 +111,16 @@ class MovieModelClient:
             "GET", f"/api/v1/movies/{movie_id}/similar", params={"limit": limit}
         )
 
-    async def personalized(self, seeds: list[dict], limit: int = 20) -> list[dict]:
+    async def personalized(
+        self, seeds: list[dict], limit: int = 20, *, exclude_ids: list[int] | None = None
+    ) -> list[dict]:
+        payload = {"seeds": seeds, "limit": limit}
+        if exclude_ids:
+            payload["exclude_ids"] = exclude_ids
         data = await self._request(
             "POST",
             "/api/v1/recommendations/personalized",
-            json={"seeds": seeds, "limit": limit},
+            json=payload,
         )
         return list(data.get("items", []))
 

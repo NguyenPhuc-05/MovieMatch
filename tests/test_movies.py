@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import jwt
 import pytest
@@ -206,3 +207,23 @@ def test_user_rating_watchlist_and_profile_are_persistent(db_client):
     assert profile.status_code == 200
     assert profile.json()["rating_count"] == 1
     assert profile.json()["watchlist_count"] == 1
+def test_for_you_excludes_low_ratings_and_interactions_beyond_seed_limit(db_client, monkeypatch):
+    import importlib
+    main = importlib.import_module("app.main")
+    ratings = [SimpleNamespace(movie_id=i, rating=5) for i in range(1, 22)]
+    ratings.append(SimpleNamespace(movie_id=100, rating=1))
+    calls = []
+
+    async def personalized(seeds, limit, *, exclude_ids):
+        calls.append((seeds, exclude_ids))
+        return []
+
+    monkeypatch.setattr(main, "get_ratings", lambda *args: ratings)
+    monkeypatch.setattr(main, "watchlist_ids", lambda *args: [200])
+    monkeypatch.setattr(main.app.dependency_overrides[get_model_client]().__class__,
+                        "personalized", staticmethod(personalized), raising=False)
+    response = db_client.get("/for-you", headers={"Authorization": f"Bearer {_make_token()}"})
+    assert response.status_code == 200
+    seeds, exclusions = calls[0]
+    assert [seed["movie_id"] for seed in seeds] == list(range(1, 21))
+    assert exclusions == [*range(1, 22), 100, 200]

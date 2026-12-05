@@ -90,14 +90,14 @@ def similar_movies(db: Session, movie_id: int, limit: int = 20) -> list[dict]:
 
 
 def personalized_movies(
-    db: Session, seeds: list[tuple[int, float]], limit: int
+    db: Session, seeds: list[tuple[int, float]], limit: int, exclude_ids=()
 ) -> list[dict]:
-    seed_ids = {movie_id for movie_id, _ in seeds}
+    excluded = set(exclude_ids) | {movie_id for movie_id, _ in seeds}
     scores: dict[int, dict] = {}
     for movie_id, weight in seeds:
         for row in similar_movies(db, movie_id, limit=50):
             candidate_id = int(row["movie_id"])
-            if candidate_id in seed_ids:
+            if candidate_id in excluded:
                 continue
             item = scores.setdefault(
                 candidate_id,

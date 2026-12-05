@@ -267,7 +267,7 @@ async def for_you(
     error = None
     if seeds:
         try:
-            items = await model.personalized(seeds[:20], 30)
+            items = await model.personalized(seeds[:20], 30, exclude_ids=sorted(rated_ids | set(watch_ids)))
         except ModelServiceError as exc:
             error = str(exc)
     return templates.TemplateResponse(

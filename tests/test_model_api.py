@@ -86,6 +86,23 @@ def test_search_similar_and_personalized(model_client):
     assert personalized.status_code == 200
     assert personalized.json()["items"][0]["title"] == "Inception (2010)"
 
+
+def test_personalized_excludes_before_limiting(model_client):
+    response = model_client.post(
+        "/api/v1/recommendations/personalized",
+        headers=auth_headers(),
+        json={"seeds": [{"movie_id": 1}], "exclude_ids": [2], "limit": 1},
+    )
+    assert response.status_code == 200
+    assert [item["movie_id"] for item in response.json()["items"]] == [4]
+    response = model_client.post(
+        "/api/v1/recommendations/personalized",
+        headers=auth_headers(),
+        json={"seeds": [{"movie_id": 1}], "exclude_ids": [0]},
+    )
+    assert response.status_code == 422
+
+def test_catalog_batch(model_client):
     batch = model_client.get(
         "/api/v1/movies/batch?ids=1,2", headers=auth_headers()
     )

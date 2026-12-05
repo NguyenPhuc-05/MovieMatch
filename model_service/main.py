@@ -168,7 +168,7 @@ def personalized(payload: PersonalizedRequest, db: Session = Depends(get_db)):
         "model_name": MODEL_NAME,
         "model_version": MODEL_VERSION,
         "seed_count": len(seeds),
-        "items": personalized_movies(db, seeds, payload.limit),
+        "items": personalized_movies(db, seeds, payload.limit, payload.exclude_ids),
     }
 
 
