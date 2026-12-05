@@ -5,17 +5,21 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.posters import POSTERS, poster_url
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from recommendation_policy import build_seeds
 
 from app.auth import (
     AUTH_COOKIE_NAME,
+    SSOUnavailable,
     get_current_user,
     get_optional_user,
+    get_public_user,
     get_sso_config,
     login_with_identity,
     register_with_identity,
@@ -23,6 +27,7 @@ from app.auth import (
 from app.database import ensure_runtime_schema, get_db
 from app.model_client import ModelServiceError, MovieModelClient, close_model_client, get_model_client
 from app.models import UserRating
+from app.trailers import trailer_id
 from app.user_store import (
     admin_summary,
     clear_user_data,
@@ -63,6 +68,7 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 templates.env.globals["poster_url"] = poster_url
+templates.env.globals["trailer_id"] = trailer_id
 templates.env.globals["poster_source_enabled"] = any(POSTERS.values())
 
 
@@ -96,11 +102,24 @@ def _require_owner(user: dict) -> None:
         raise HTTPException(status_code=403, detail="Yêu cầu quyền quản trị viên")
 
 
+@app.exception_handler(SSOUnavailable)
+async def sso_unavailable_page(request: Request, exc: SSOUnavailable):
+    if request.url.path.startswith("/api/"):
+        return await http_exception_handler(request, exc)
+    model = get_model_client()
+    return templates.TemplateResponse(
+        request=request,
+        name="sso_unavailable.html",
+        context=_base_context(request, None, model, ""),
+        status_code=503,
+    )
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def home(
     request: Request,
     auth_error: str | None = Query(default=None),
-    user: dict | None = Depends(get_optional_user),
+    user: dict | None = Depends(get_public_user),
     db: Session = Depends(get_db),
     model: MovieModelClient = Depends(get_model_client),
 ):
@@ -255,19 +274,18 @@ async def for_you(
         return RedirectResponse(url="/?auth_error=login_required", status_code=303)
     ratings = get_ratings(db, user["id"])
     watch_ids = watchlist_ids(db, user["id"])
-    seeds = [
-        {"movie_id": row.movie_id, "weight": max(0.25, (row.rating - 2) / 2)}
-        for row in ratings if row.rating >= 3
-    ]
     rated_ids = {row.movie_id for row in ratings}
-    for movie_id in watch_ids:
-        if movie_id not in rated_ids:
-            seeds.append({"movie_id": movie_id, "weight": 0.75})
+    seeds = [
+        {"movie_id": movie_id, "weight": weight}
+        for movie_id, weight in build_seeds(
+            ((row.movie_id, row.rating) for row in ratings), watch_ids
+        )
+    ]
     items: list[dict] = []
     error = None
     if seeds:
         try:
-            items = await model.personalized(seeds[:20], 30)
+            items = await model.personalized(seeds, 30, exclude_ids=sorted(rated_ids | set(watch_ids)))
         except ModelServiceError as exc:
             error = str(exc)
     return templates.TemplateResponse(
@@ -277,6 +295,43 @@ async def for_you(
             request, user, model, "for_you", movies=items, seed_count=len(seeds),
             rating_count=len(ratings), watchlist_count=len(watch_ids),
             watchlist=set(watch_ids), error=error,
+        ),
+    )
+
+
+SCREENING_MOODS = {
+    "all": ("Cho mình bất ngờ", None),
+    "fun": ("Muốn cười", "Comedy"),
+    "adventure": ("Muốn phiêu lưu", "Adventure"),
+    "mystery": ("Muốn phá án", "Mystery"),
+    "future": ("Muốn tới tương lai", "Sci-Fi"),
+    "romance": ("Muốn chút lãng mạn", "Romance"),
+}
+
+
+@app.get("/screening", response_class=HTMLResponse, include_in_schema=False)
+async def screening_room(
+    request: Request,
+    mood: str = Query(default="all", max_length=20),
+    user: dict | None = Depends(get_optional_user),
+    model: MovieModelClient = Depends(get_model_client),
+):
+    if user is None:
+        return RedirectResponse(url="/?auth_error=login_required", status_code=303)
+    mood = mood if mood in SCREENING_MOODS else "all"
+    label, genre = SCREENING_MOODS[mood]
+    movies = []
+    error = None
+    try:
+        movies = await model.popular(limit=24, genre=genre)
+    except ModelServiceError as exc:
+        error = str(exc)
+    return templates.TemplateResponse(
+        request=request,
+        name="screening.html",
+        context=_base_context(
+            request, user, model, "screening", mood=mood, mood_label=label,
+            moods=SCREENING_MOODS, movies=movies, error=error,
         ),
     )
 
@@ -322,26 +377,41 @@ def profile_update(
     return RedirectResponse(url="/profile?saved=1", status_code=303)
 
 
+async def _require_catalog_movie(movie_id: int, model: MovieModelClient) -> None:
+    try:
+        await model.movie(movie_id)
+    except ModelServiceError as exc:
+        if exc.status_code == 404:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phim") from exc
+        raise HTTPException(status_code=503, detail="Model API tạm thời chưa sẵn sàng") from exc
+
+
 @app.post("/ratings/{movie_id}", include_in_schema=False)
-def rate_movie(
+async def rate_movie(
     movie_id: int,
     rating: int = Form(..., ge=1, le=5),
     next_url: str = Form(default="/for-you"),
     user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
+    await _require_catalog_movie(movie_id, model)
     save_rating(db, user["id"], movie_id, rating)
     return RedirectResponse(url=_safe_next(next_url), status_code=303)
 
 
 @app.post("/watchlist/{movie_id}", include_in_schema=False)
-def watchlist_toggle(
+async def watchlist_toggle(
     movie_id: int,
     next_url: str = Form(default="/discover"),
     user: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
+    model: MovieModelClient = Depends(get_model_client),
 ):
-    toggle_watchlist(db, user["id"], movie_id)
+    removed = toggle_watchlist(db, user["id"], movie_id, add_if_missing=False)
+    if removed is None:
+        await _require_catalog_movie(movie_id, model)
+        toggle_watchlist(db, user["id"], movie_id)
     return RedirectResponse(url=_safe_next(next_url), status_code=303)
 
 
@@ -354,7 +424,7 @@ def profile_clear(user: dict = Depends(get_current_user), db: Session = Depends(
 @app.get("/about", response_class=HTMLResponse, include_in_schema=False)
 async def about(
     request: Request,
-    user: dict | None = Depends(get_optional_user),
+    user: dict | None = Depends(get_public_user),
     model: MovieModelClient = Depends(get_model_client),
 ):
     metadata = None

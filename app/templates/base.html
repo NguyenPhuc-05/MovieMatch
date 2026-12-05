@@ -18,6 +18,7 @@
             <a class="{{ 'active' if active_tab == 'home' else '' }}" href="/">Trang chủ</a>
             {% if user %}
             <a class="{{ 'active' if active_tab == 'discover' else '' }}" href="/discover">Khám phá</a>
+            <a class="{{ 'active' if active_tab == 'screening' else '' }}" href="/screening">Phòng chiếu</a>
             <a class="{{ 'active' if active_tab == 'for_you' else '' }}" href="/for-you">Dành cho bạn</a>
             <a class="{{ 'active' if active_tab == 'profile' else '' }}" href="/profile">Hồ sơ</a>
             {% if user.is_owner %}<a class="{{ 'active' if active_tab == 'admin' else '' }}" href="/admin">Quản trị</a>{% endif %}
@@ -34,7 +35,12 @@
             {% endif %}
         </div>
     </header>
-    <main>{% block content %}{% endblock %}</main>
+    <main>
+        {% if request.state.sso_unavailable %}
+        <p class="notice content-section" role="status">Identity SSO tạm thời chưa sẵn sàng. Vui lòng thử lại sau.</p>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
     <footer class="site-footer">
         <div><span class="brand-mini">M</span> MovieMatch · DA4 Học máy nâng cao</div>
         <div class="footer-links"><a href="/about">Kiến trúc</a><a href="/docs">Web API</a><a href="{{ model_api_url }}/docs">Model API</a></div>

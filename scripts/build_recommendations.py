@@ -40,7 +40,7 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     )
     ratings = pd.read_csv(
         RATINGS_SOURCE,
-        usecols=["userId", "movieId", "rating"],
+        usecols=["userId", "movieId", "rating", "timestamp"],
         dtype={"userId": "int32", "movieId": "int32", "rating": "float32"},
     )
     return movies, ratings

@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .env
 app/poster_paths.tmp
+app/trailer_ids.tmp
 .pytest_cache/
 .DS_Store
 data/*.csv

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from recommendation_policy import NEIGHBOR_LIMIT, rank_personalized
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -90,40 +92,12 @@ def similar_movies(db: Session, movie_id: int, limit: int = 20) -> list[dict]:
 
 
 def personalized_movies(
-    db: Session, seeds: list[tuple[int, float]], limit: int
+    db: Session, seeds: list[tuple[int, float]], limit: int, exclude_ids=()
 ) -> list[dict]:
-    seed_ids = {movie_id for movie_id, _ in seeds}
-    scores: dict[int, dict] = {}
-    for movie_id, weight in seeds:
-        for row in similar_movies(db, movie_id, limit=50):
-            candidate_id = int(row["movie_id"])
-            if candidate_id in seed_ids:
-                continue
-            item = scores.setdefault(
-                candidate_id,
-                {
-                    **row,
-                    "personalized_score": 0.0,
-                    "evidence_count": 0,
-                    "seed_movies": [],
-                },
-            )
-            item["personalized_score"] += max(0.0, float(row["similarity"])) * weight
-            item["evidence_count"] += 1
-            item["seed_movies"].append(movie_id)
-    ranked = sorted(
-        scores.values(),
-        key=lambda item: (
-            item["personalized_score"],
-            item["evidence_count"],
-            item["rating_count"],
-        ),
-        reverse=True,
+    return rank_personalized(
+        seeds, lambda movie_id: similar_movies(db, movie_id, limit=NEIGHBOR_LIMIT),
+        limit, exclude_ids,
     )
-    for rank, item in enumerate(ranked[:limit], 1):
-        item["rank"] = rank
-        item["personalized_score"] = round(item["personalized_score"], 6)
-    return ranked[:limit]
 
 
 def catalog_stats(db: Session) -> dict:

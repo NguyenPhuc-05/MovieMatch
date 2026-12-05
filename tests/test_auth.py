@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import jwt
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -11,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app import auth
 from app.database import Base, get_db
 from app.main import app
+from app.model_client import MovieModelClient
 
 client = TestClient(app)
 TEST_SECRET = "local-test-secret-for-moviematch-sso-32chars"
@@ -71,6 +73,37 @@ def test_protected_endpoints_require_auth():
     assert client.get("/api/profile").status_code == 401
     assert client.get("/api/movies?q=Toy").status_code == 401
     assert client.get("/api/movies/1/similar").status_code == 401
+
+
+def test_invalid_cookie_is_treated_as_guest(monkeypatch):
+    async def reject(token):
+        raise HTTPException(status_code=401)
+
+    monkeypatch.setattr(auth, "verify_token", reject)
+    response = client.get("/for-you", headers={"Cookie": f"{auth.AUTH_COOKIE_NAME}=invalid"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert "login_required" in response.headers["location"]
+
+
+def test_sso_outage_preserves_cookie_and_public_pages(monkeypatch):
+    async def unavailable(token):
+        raise HTTPException(status_code=503, detail="Identity timeout")
+
+    async def metadata(self):
+        return None
+
+    monkeypatch.setattr(auth, "verify_token", unavailable)
+    monkeypatch.setattr(MovieModelClient, "metadata", metadata)
+    headers = {"Cookie": f"{auth.AUTH_COOKIE_NAME}=existing"}
+    response = client.get("/for-you", headers=headers, follow_redirects=False)
+    assert response.status_code == 503
+    assert "Identity SSO tạm thời chưa sẵn sàng" in response.text
+    assert "set-cookie" not in response.headers
+    assert "location" not in response.headers
+    for path in ("/", "/about"):
+        public = client.get(path, headers=headers)
+        assert public.status_code == 200
+        assert "Identity SSO tạm thời chưa sẵn sàng" in public.text
 
 
 def test_profile_accepts_valid_local_jwt(monkeypatch):

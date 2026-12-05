@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import jwt
 import pytest
@@ -11,6 +12,7 @@ from app.auth import AUTH_COOKIE_NAME
 from app.database import Base, get_db
 from app.main import app
 from app.model_client import get_model_client
+from app.model_client import ModelServiceError
 from app.models import Movie, MovieSimilarity
 
 TEST_SECRET = "local-test-secret-for-moviematch-sso-32chars"
@@ -206,3 +208,67 @@ def test_user_rating_watchlist_and_profile_are_persistent(db_client):
     assert profile.status_code == 200
     assert profile.json()["rating_count"] == 1
     assert profile.json()["watchlist_count"] == 1
+def test_for_you_excludes_low_ratings_and_interactions_beyond_seed_limit(db_client, monkeypatch):
+    import importlib
+    main = importlib.import_module("app.main")
+    ratings = [SimpleNamespace(movie_id=i, rating=5) for i in range(1, 22)]
+    ratings.append(SimpleNamespace(movie_id=100, rating=1))
+    calls = []
+
+    async def personalized(seeds, limit, *, exclude_ids):
+        calls.append((seeds, exclude_ids))
+        return []
+
+    monkeypatch.setattr(main, "get_ratings", lambda *args: ratings)
+    monkeypatch.setattr(main, "watchlist_ids", lambda *args: [200])
+    monkeypatch.setattr(main.app.dependency_overrides[get_model_client]().__class__,
+                        "personalized", staticmethod(personalized), raising=False)
+    response = db_client.get("/for-you", headers={"Authorization": f"Bearer {_make_token()}"})
+    assert response.status_code == 200
+    seeds, exclusions = calls[0]
+    assert [seed["movie_id"] for seed in seeds] == list(range(1, 21))
+    assert exclusions == [*range(1, 22), 100, 200]
+@pytest.mark.parametrize("backend_status,expected", [(404, 404), (502, 503)])
+def test_catalog_errors_do_not_write_rating_or_watchlist(db_client, monkeypatch, backend_status, expected):
+    async def movie(self, movie_id):
+        raise ModelServiceError("catalog unavailable", status_code=backend_status)
+
+    model_class = app.dependency_overrides[get_model_client]().__class__
+    monkeypatch.setattr(model_class, "movie", movie)
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    assert db_client.post("/ratings/999", headers=headers, data={"rating": 4}).status_code == expected
+    assert db_client.post("/watchlist/999", headers=headers).status_code == expected
+    profile = db_client.get("/api/profile", headers=headers).json()
+    assert profile["rating_count"] == profile["watchlist_count"] == 0
+
+
+def test_watchlist_can_remove_when_model_is_down(db_client, monkeypatch):
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    assert db_client.post("/watchlist/79132", headers=headers, follow_redirects=False).status_code == 303
+
+    async def unavailable(self, movie_id):
+        raise ModelServiceError("model down")
+
+    model_class = app.dependency_overrides[get_model_client]().__class__
+    monkeypatch.setattr(model_class, "movie", unavailable)
+    assert db_client.post("/watchlist/79132", headers=headers, follow_redirects=False).status_code == 303
+    assert db_client.get("/api/profile", headers=headers).json()["watchlist_count"] == 0
+def test_screening_room_filters_by_mood_and_requires_login(db_client):
+    assert db_client.get("/screening", follow_redirects=False).status_code == 303
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    result = db_client.get("/screening?mood=future", headers=headers)
+    assert result.status_code == 200
+    assert "Matrix, The (1999)" in result.text
+    assert "Toy Story (1995)" not in result.text
+    assert "screening.js" in result.text
+def test_trailers_render_click_to_play_links_without_loading_iframe(db_client, monkeypatch):
+    from app import trailers
+
+    monkeypatch.setattr(trailers, "TRAILERS", {"2571": "aaaaaaa0001"})
+    headers = {"Authorization": f"Bearer {_make_token()}"}
+    for path in ("/recommendations/2571", "/screening?mood=future"):
+        response = db_client.get(path, headers=headers)
+        assert response.status_code == 200
+        assert response.text.count('data-trailer-id="aaaaaaa0001"') == 1
+        assert 'data-trailer-dialog' in response.text
+        assert '<iframe' not in response.text

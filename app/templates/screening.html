@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_trailer.html" import trailer_button, trailer_player with context %}
+{% block title %}Phòng chiếu · MovieMatch{% endblock %}
+{% block content %}
+<section class="content-section screening-room" data-screening>
+    <div class="screening-intro">
+        <h1>Phòng chiếu</h1>
+        <p>Chọn tâm trạng, mở một vé bất ngờ và ghim tối đa ba phim để cân nhắc.</p>
+        <nav class="screening-moods" aria-label="Chọn tâm trạng">
+            {% for key, (label, _) in moods.items() %}
+            <a href="/screening?mood={{ key }}"{% if key == mood %} aria-current="true"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+    {% if error %}
+    <p class="notice" role="status">{{ error }} <a href="/screening?mood={{ mood }}">Thử lại</a></p>
+    {% elif movies %}
+    <div class="screening-stage">
+        <div class="screening-reel" aria-label="Phim được chọn">
+            {% for movie in movies %}
+            <article class="screening-ticket" data-ticket data-movie-id="{{ movie.movie_id }}"{% if not loop.first %} hidden{% endif %}>
+                <img src="{{ poster_url(movie.movie_id, 'w342') }}" width="342" height="513"
+                     alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/static/cover-placeholder.svg'">
+                <div>
+                    <p class="screening-kicker">{{ mood_label }}</p>
+                    <h2 data-title>{{ movie.title }}</h2>
+                    <p data-genres>{{ movie.genres | replace('|', ' · ') }}</p>
+                    <p><strong data-score>{{ "%.1f" | format(movie.average_rating) }}/5</strong> · {{ movie.rating_count }} lượt chấm</p>
+                    <div class="trailer-actions">
+                        <a class="btn-secondary" data-detail href="/recommendations/{{ movie.movie_id }}">Xem chi tiết</a>
+                        {{ trailer_button(movie) }}
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        <div class="screening-controls" hidden data-controls>
+            <button class="btn-primary" type="button" data-draw>Rút vé khác</button>
+            <button class="btn-secondary" type="button" data-pin>Ghim phim này</button>
+            <p data-announcement role="status"></p>
+        </div>
+    </div>
+    <section class="screening-shortlist" aria-labelledby="shortlist-title" hidden data-shortlist>
+        <div><h2 id="shortlist-title">Bàn chọn phim</h2><p>Danh sách ghim tạm trên thiết bị này.</p></div>
+        <ol data-pins></ol>
+    </section>
+    {% else %}
+    <p class="notice">Chưa có phim phù hợp. Hãy thử tâm trạng khác.</p>
+    {% endif %}
+</section>
+{% if movies %}
+{{ trailer_player() }}
+<script defer src="{{ url_for('static', path='/screening.js') }}"></script>
+{% endif %}
+{% endblock %}

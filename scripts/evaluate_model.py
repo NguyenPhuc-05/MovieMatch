@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from recommendation_policy import NEIGHBOR_LIMIT, build_seeds, rank_personalized
 from scripts.build_recommendations import (
     MOVIES_OUTPUT,
     SIMILARITIES_OUTPUT,
@@ -56,13 +57,6 @@ def evaluate_precision_at_k(
     similarity_table: pd.DataFrame,
     k: int = TOP_K,
 ) -> dict[str, float | int]:
-    # Build lookup: movie_id -> list of (similar_movie_id, similarity)
-    sim_lookup: dict[int, list[tuple[int, float]]] = defaultdict(list)
-    for row in similarity_table.itertuples(index=False):
-        sim_lookup[int(row.movie_id)].append(
-            (int(row.similar_movie_id), float(row.similarity))
-        )
-
     # Popularity baseline ranking from train_df
     pop_counts = (
         train_df.groupby("movieId")["rating"]
@@ -70,17 +64,23 @@ def evaluate_precision_at_k(
         .sort_values(by=["count", "mean"], ascending=[False, False])
     )
     popular_movie_ids = [int(mid) for mid in pop_counts.index.tolist()]
+    rating_counts = pop_counts["count"].to_dict()
+    sim_lookup: dict[int, list[dict]] = defaultdict(list)
+    for row in similarity_table.sort_values("rank", kind="stable").itertuples(index=False):
+        mid = int(row.similar_movie_id)
+        sim_lookup[int(row.movie_id)].append(
+            {"movie_id": mid, "similarity": float(row.similarity), "rating_count": rating_counts[mid]}
+        )
 
     # User histories in train
     user_seen: dict[int, set[int]] = defaultdict(set)
-    user_liked_train: dict[int, list[tuple[int, float]]] = defaultdict(list)
-    for row in train_df.itertuples(index=False):
+    user_history: dict[int, list[tuple[int, float]]] = defaultdict(list)
+    for row in train_df.sort_values("timestamp", ascending=False, kind="stable").itertuples(index=False):
         uid = int(row.userId)
         mid = int(row.movieId)
         rating = float(row.rating)
         user_seen[uid].add(mid)
-        if rating >= RELEVANT_RATING_THRESHOLD:
-            user_liked_train[uid].append((mid, rating))
+        user_history[uid].append((mid, rating))
 
     # Ground-truth relevant movies in test
     user_relevant_test: dict[int, set[int]] = defaultdict(set)
@@ -95,31 +95,17 @@ def evaluate_precision_at_k(
     evaluated_users = 0
 
     for uid, relevant in user_relevant_test.items():
-        if not relevant or not user_liked_train.get(uid):
+        seeds = build_seeds(user_history.get(uid, ()))
+        if not relevant or not seeds:
             continue
         evaluated_users += 1
         seen = user_seen[uid]
 
-        # Item-Item CF scoring: sum(similarity * (rating - 3.5)) over user's liked train movies
-        scores: dict[int, float] = defaultdict(float)
-        for liked_mid, rating in user_liked_train[uid]:
-            weight = max(0.5, rating - 3.5)
-            for sim_mid, sim_score in sim_lookup.get(liked_mid, ()):
-                if sim_mid not in seen:
-                    scores[sim_mid] += sim_score * weight
-
         cf_recs = [
-            mid for mid, _ in sorted(scores.items(), key=lambda x: x[1], reverse=True)[:k]
+            item["movie_id"] for item in rank_personalized(
+                seeds, lambda mid: sim_lookup.get(mid, [])[:NEIGHBOR_LIMIT], k, seen
+            )
         ]
-        # Pad with popularity if fewer than k candidates
-        if len(cf_recs) < k:
-            cf_set = set(cf_recs)
-            for mid in popular_movie_ids:
-                if mid not in seen and mid not in cf_set:
-                    cf_recs.append(mid)
-                    cf_set.add(mid)
-                    if len(cf_recs) == k:
-                        break
 
         pop_recs: list[int] = []
         for mid in popular_movie_ids:
